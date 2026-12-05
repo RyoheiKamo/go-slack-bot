@@ -1,89 +1,76 @@
+// listhistory は Redis に残っている会話履歴の一覧を表示する（開発・調査用）。
+//
+//	go run ./cmd/listhistory
 package main
 
 import (
 	"context"
 	"fmt"
 	"log"
-	"os"
-	"strings"
+	"sort"
+	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/RyoheiKamo/go-slack-bot/internal/config"
+	"github.com/RyoheiKamo/go-slack-bot/internal/service"
 )
 
 func main() {
-	redisAddr := os.Getenv("REDIS_ADDR")
-	if redisAddr == "" {
-		log.Fatal("REDIS_ADDR is not set")
+	cfg, err := config.Load(0)
+	if err != nil {
+		log.Fatal(err)
 	}
+
+	client := redis.NewClient(cfg.RedisOptions())
+	defer client.Close()
 
 	ctx := context.Background()
 
-	client := redis.NewClient(&redis.Options{
-		Addr: redisAddr,
-	})
-	defer client.Close()
-
-	const pattern = "slack:thread:*"
-	const count int64 = 100
-
-	var (
-		cursor uint64
-		keys   []string
-	)
-
-	for {
-		scannedKeys, nextCursor, err := client.Scan(
-			ctx,
-			cursor,
-			pattern,
-			count,
-		).Result()
-		if err != nil {
-			log.Fatalf("failed to scan chat history keys: %v", err)
-		}
-
-		keys = append(keys, scannedKeys...)
-		cursor = nextCursor
-
-		if cursor == 0 {
-			break
-		}
+	// 最終更新時刻の Sorted Set に、Redis にある会話がすべて入っている。
+	entries, err := client.ZRangeWithScores(ctx, service.ChatHistoryUpdatedKey, 0, -1).Result()
+	if err != nil {
+		log.Fatalf("failed to read %s: %v", service.ChatHistoryUpdatedKey, err)
 	}
 
-	if len(keys) == 0 {
+	if len(entries) == 0 {
 		fmt.Println("No chat histories found.")
+
 		return
 	}
 
-	fmt.Printf("Found %d chat histories\n\n", len(keys))
+	// 新しい順に並べる
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Score > entries[j].Score })
 
-	for _, key := range keys {
-		channel, threadTs := parseKey(key)
+	fmt.Printf("Found %d chat histories\n\n", len(entries))
+
+	for _, e := range entries {
+		key, _ := e.Member.(string)
+
+		c, ok := service.ParseChatHistoryKey(key)
+		if !ok {
+			continue
+		}
+
+		count, err := client.LLen(ctx, key).Result()
+		if err != nil {
+			log.Printf("failed to get length: key=%s err=%v", key, err)
+
+			continue
+		}
 
 		ttl, err := client.TTL(ctx, key).Result()
 		if err != nil {
 			log.Printf("failed to get TTL: key=%s err=%v", key, err)
+
 			continue
 		}
 
-		fmt.Printf("Channel   : %s\n", channel)
-		fmt.Printf("Thread TS : %s\n", threadTs)
-		fmt.Printf("TTL       : %s\n", ttl)
-		fmt.Printf("Key       : %s\n", key)
+		fmt.Printf("Channel    : %s\n", c.Channel)
+		fmt.Printf("Thread TS  : %s\n", c.ThreadTs)
+		fmt.Printf("Messages   : %d\n", count)
+		fmt.Printf("Updated at : %s\n", time.Unix(int64(e.Score), 0).Local().Format(time.DateTime))
+		fmt.Printf("TTL        : %s\n", ttl)
 		fmt.Println()
 	}
-}
-
-func parseKey(key string) (string, string) {
-	const prefix = "slack:thread:"
-
-	value := strings.TrimPrefix(key, prefix)
-
-	parts := strings.SplitN(value, ":", 2)
-
-	if len(parts) != 2 {
-		return "", ""
-	}
-
-	return parts[0], parts[1]
 }

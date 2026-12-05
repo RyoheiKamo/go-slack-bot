@@ -1,16 +1,92 @@
+# Go コンテナ(app / worker / scheduler / migrate)の共通設定。
+# 同じイメージを 1 回だけビルドして、起動するバイナリだけを変える。
+x-go: &go
+  image: go-slack-bot:local
+  build:
+    context: .
+    dockerfile: docker/app/Dockerfile
+  env_file:
+    - .env
+  environment:
+    # コンテナ間の接続先は .env の値より優先する
+    DB_HOST: mysql
+    DB_PORT: "3306"
+    REDIS_ADDR: redis:6379
+
+# migrate が成功してから起動するサービスの依存関係
+x-go-depends: &go-depends
+  mysql:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  migrate:
+    condition: service_completed_successfully
+
 services:
+
+  # マイグレーション（起動のたびに未適用分だけ適用して終了する）
+  migrate:
+    <<: *go
+    command: ["/usr/local/bin/migrate"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  # HTTP サーバー（Slack のイベントを受け付けてジョブを投入する）
   app:
-    build: .
+    <<: *go
+    command: ["/usr/local/bin/server"]
     ports:
       - "8081:8080"
+    depends_on: *go-depends
+    restart: unless-stopped
+
+  # キューワーカー（Slack メッセージ処理・会話履歴の永続化ジョブ）
+  worker:
+    <<: *go
+    command: ["/usr/local/bin/worker"]
+    depends_on: *go-depends
+    # 停止時は処理中のジョブが終わるまで待つ（worker の shutdownTimeout 90 秒より長くする）
+    stop_grace_period: 100s
+    restart: unless-stopped
+
+  # スケジューラ（5 分ごとに永続化の定期ジョブを投入する）
+  scheduler:
+    <<: *go
+    command: ["/usr/local/bin/scheduler"]
+    depends_on: *go-depends
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ${DB_DATABASE:-go_slack_bot}
+      MYSQL_USER: ${DB_USERNAME:-app}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-password}
+    ports:
+      - "3307:3306"
     volumes:
-      - .:/app
-    env_file:
-      - .env
-    depends_on:
-      - redis
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
 
   redis:
     image: redis:7
     ports:
       - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  mysql_data:

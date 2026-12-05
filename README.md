@@ -1,0 +1,99 @@
+# Go Slack Bot
+
+Slack でメンションされると、スレッドの会話履歴をふまえて OpenAI で回答を生成し、同じスレッドに返信するボットです（Go 版）。構成は [ai-slack-bot](https://github.com/RyoheiKamo/ai-slack-bot)（Laravel 版）に揃えています。
+
+## 主な機能
+
+- **Slack での会話**：`@ボット 質問` でスレッド内に回答。同じスレッドでは過去のやり取りを文脈として使う
+- **会話のリセット**：`@ボット /reset` でそのスレッドの会話履歴を消去
+- **会話履歴の保存**：直近の履歴は Redis に保持し、30 分やり取りがない会話は MySQL へ永続化
+- **OpenAI 使用量の記録**：リクエストごとのトークン数を `openai_usage_logs` に保存
+- **Slack ユーザー / チャンネルの記録**：初回利用日時と最終利用日時を保存
+
+管理画面（Laravel 版の `admin/`）はまだありません。
+
+## 技術スタック
+
+| 領域 | 使用技術 |
+|---|---|
+| バックエンド | Go 1.27（標準の `net/http`・`log/slog`） |
+| ジョブキュー | [asynq](https://github.com/hibiken/asynq)（Redis ベース。再試行・失敗ジョブの保持・定期実行） |
+| データストア | MySQL 8.4（永続データ）/ Redis 7（キュー・会話履歴・重複排除） |
+| 外部 API | Slack Events API・Web API（`chat.postMessage`）/ OpenAI Responses API |
+| 実行環境 | Docker Compose（migrate / app / worker / scheduler / mysql / redis） |
+| CI | GitHub Actions（gofmt / go vet / go test / Docker ビルド） |
+
+## 全体像
+
+```mermaid
+flowchart LR
+    Slack[Slack] -- "app_mention イベント" --> App["app :8081<br/>署名検証・重複排除"]
+    App -- "ジョブ投入" --> Redis[(Redis)]
+    Redis --> Worker["worker"]
+    Worker -- "回答生成" --> OpenAI[OpenAI API]
+    Worker -- "スレッドに返信" --> Slack
+    Worker <-- "会話履歴" --> Redis
+    Scheduler["scheduler<br/>5 分ごと"] -- "定期ジョブ投入" --> Redis
+    Worker -- "永続化" --> MySQL[(MySQL)]
+```
+
+処理の詳細は [docs/architecture.md](docs/architecture.md) を参照してください。
+
+## クイックスタート
+
+前提：Docker Desktop
+
+### 1. 環境変数を用意する
+
+```bash
+cp .env.example .env
+```
+
+`.env` の以下を設定します（Slack アプリの作り方は [docs/slack-app-setup.md](docs/slack-app-setup.md)）。
+
+| 変数 | 内容 |
+|---|---|
+| `SLACK_BOT_TOKEN` | Slack アプリの Bot User OAuth Token（`xoxb-...`） |
+| `SLACK_SIGNING_SECRET` | Slack アプリの Signing Secret |
+| `OPENAI_API_KEY` | OpenAI の API キー |
+| `OPENAI_MODEL` | 使用するモデル（既定値 `gpt-5.6`） |
+
+そのほかの変数（`OPENAI_TIMEOUT`、`DB_*`、`REDIS_ADDR`、`LOG_LEVEL` など）は `.env.example` のコメントを参照してください。
+
+### 2. コンテナを起動する
+
+```bash
+docker compose up -d --build
+```
+
+起動時に `migrate` コンテナがマイグレーションを適用してから、`app` / `worker` / `scheduler` が起動します。
+
+### 3. Slack から使う
+
+`http://localhost:8081/api/slack/events` をトンネルで公開し、Slack アプリの Request URL に設定します（[docs/slack-app-setup.md](docs/slack-app-setup.md)）。
+
+## コンテナ構成
+
+| サービス | 役割 | コマンド |
+|---|---|---|
+| `migrate` | マイグレーションを適用して終了する | `migrate` |
+| `app` | HTTP サーバー（Slack のイベントを受け付けてジョブを投入する） | `server` |
+| `worker` | キューワーカー（Slack メッセージ処理・会話履歴の永続化） | `worker` |
+| `scheduler` | 定期処理（5 分ごとに非アクティブな会話の永続化ジョブを投入） | `scheduler` |
+| `mysql` / `redis` | データベース / キュー・会話履歴 | — |
+
+- Go のコンテナは同じイメージ（`go-slack-bot:local`）を共有し、起動するバイナリだけを変えています
+- ホスト側のポートは `app` が 8081、`mysql` が 3307、`redis` が 6380 です（Laravel 版と同時に動かせるようにずらしています）
+- Go のコンテナは MySQL / Redis のヘルスチェックとマイグレーションが通ってから起動し、異常終了時は自動で再起動します
+- **Go のコードを変更したら `docker compose up -d --build` で作り直してください**
+
+運用時の操作（ログ、失敗ジョブ、トラブルシューティング）は [docs/operations.md](docs/operations.md) を参照してください。
+
+## ドキュメント
+
+| ドキュメント | 内容 |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | 処理の流れ、Redis のデータ構造、DB テーブル、主要な型 |
+| [docs/slack-app-setup.md](docs/slack-app-setup.md) | Slack アプリの作成とローカル環境への接続 |
+| [docs/operations.md](docs/operations.md) | 運用手順（ログ、キュー、失敗ジョブ、スケジューラ、トラブルシューティング） |
+| [docs/development.md](docs/development.md) | 開発の進め方（ディレクトリ構成、テスト、品質チェック、CI） |

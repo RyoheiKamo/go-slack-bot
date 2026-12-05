@@ -2,14 +2,29 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"strings"
+	"time"
 )
 
+// SlackMessageService は chat.postMessage でメッセージを投稿する。
 type SlackMessageService struct {
 	botToken string
+	endpoint string
 	client   *http.Client
+}
+
+// NewSlackMessageService は baseURL（例 https://slack.com/api）の chat.postMessage を呼ぶサービスを作る。
+func NewSlackMessageService(baseURL, botToken string) *SlackMessageService {
+	return &SlackMessageService{
+		botToken: botToken,
+		endpoint: strings.TrimRight(baseURL, "/") + "/chat.postMessage",
+		client:   &http.Client{Timeout: 10 * time.Second},
+	}
 }
 
 type slackPostMessageRequest struct {
@@ -21,58 +36,52 @@ type slackPostMessageRequest struct {
 type slackPostMessageResponse struct {
 	OK    bool   `json:"ok"`
 	Error string `json:"error"`
+	Ts    string `json:"ts"`
 }
 
-func NewSlackMessageService(botToken string) *SlackMessageService {
-	return &SlackMessageService{
-		botToken: botToken,
-		client:   &http.Client{},
-	}
-}
-
-func (s *SlackMessageService) SendMessage(
-	channel string,
-	text string,
-	threadTs string,
-) error {
-	payload := slackPostMessageRequest{
+// SendMessage はチャンネル（threadTs があればそのスレッド）にメッセージを投稿する。
+// 失敗したときはログに残してエラーを返す。
+func (s *SlackMessageService) SendMessage(ctx context.Context, channel, text, threadTs string) error {
+	body, err := json.Marshal(slackPostMessageRequest{
 		Channel:  channel,
 		Text:     text,
 		ThreadTs: threadTs,
-	}
-
-	body, err := json.Marshal(payload)
+	})
 	if err != nil {
 		return err
 	}
 
-	req, err := http.NewRequest(
-		http.MethodPost,
-		"https://slack.com/api/chat.postMessage",
-		bytes.NewBuffer(body),
-	)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 
 	req.Header.Set("Authorization", "Bearer "+s.botToken)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return err
+		slog.Error("Slack message sending failed", "channel", channel, "error", err.Error())
+
+		return fmt.Errorf("post slack message: %w", err)
 	}
 	defer resp.Body.Close()
 
 	var result slackPostMessageResponse
 
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return err
+	decodeErr := json.NewDecoder(resp.Body).Decode(&result)
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || decodeErr != nil || !result.OK {
+		slog.Error("Slack message sending failed",
+			"channel", channel,
+			"status", resp.StatusCode,
+			"error", result.Error,
+		)
+
+		return fmt.Errorf("slack API error: status=%d error=%s", resp.StatusCode, result.Error)
 	}
 
-	if !result.OK {
-		return fmt.Errorf("Slack API error: %s", result.Error)
-	}
+	slog.Info("Slack message sent", "channel", channel, "ts", result.Ts)
 
 	return nil
 }
