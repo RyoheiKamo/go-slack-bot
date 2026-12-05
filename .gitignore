@@ -14,6 +14,10 @@ bin/
 *.test
 *.out
 
+# Local tunnels (ngrok / cloudflared)
+.ngrok/
+.cloudflare/
+
 # Temporary files
 tmp/
 *.log

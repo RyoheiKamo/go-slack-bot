@@ -1,3 +1,6 @@
+// showhistory は Redis に残っている 1 スレッド分の会話履歴を表示する（開発・調査用）。
+//
+//	go run ./cmd/showhistory <channel> <thread_ts>
 package main
 
 import (
@@ -7,68 +10,58 @@ import (
 	"os"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
+	"github.com/RyoheiKamo/go-slack-bot/internal/config"
 	"github.com/RyoheiKamo/go-slack-bot/internal/service"
 )
 
 func main() {
 	if len(os.Args) != 3 {
-		log.Fatalf(
-			"usage: go run ./cmd/showhistory <channel> <thread_ts>",
-		)
+		log.Fatal("usage: go run ./cmd/showhistory <channel> <thread_ts>")
 	}
 
-	channel := os.Args[1]
-	threadTs := os.Args[2]
+	channel, threadTs := os.Args[1], os.Args[2]
 
-	redisAddr := os.Getenv("REDIS_ADDR")
-	if redisAddr == "" {
-		log.Fatal("REDIS_ADDR is not set")
-	}
-
-	chatHistoryTTLString := os.Getenv("CHAT_HISTORY_TTL")
-	if chatHistoryTTLString == "" {
-		log.Fatal("CHAT_HISTORY_TTL is not set")
-	}
-
-	chatHistoryTTL, err := time.ParseDuration(chatHistoryTTLString)
+	cfg, err := config.Load(0)
 	if err != nil {
-		log.Fatalf("invalid CHAT_HISTORY_TTL: %v", err)
+		log.Fatal(err)
 	}
+
+	client := redis.NewClient(cfg.RedisOptions())
+	defer client.Close()
 
 	ctx := context.Background()
+	chatHistory := service.NewChatHistoryService(client)
 
-	chatHistoryService := service.NewChatHistoryService(redisAddr, chatHistoryTTL)
-
-	history, err := chatHistoryService.GetHistory(
-		ctx,
-		channel,
-		threadTs,
-	)
+	history, err := chatHistory.GetHistory(ctx, channel, threadTs)
 	if err != nil {
 		log.Fatalf("failed to get chat history: %v", err)
 	}
 
 	if len(history) == 0 {
 		fmt.Println("No chat history found.")
+
 		return
 	}
 
-	fmt.Printf(
-		"Slack conversation\nchannel: %s\nthread_ts: %s\n\n",
-		channel,
-		threadTs,
-	)
+	ttl, err := chatHistory.TTL(ctx, channel, threadTs)
+	if err != nil {
+		log.Fatalf("failed to get TTL: %v", err)
+	}
 
-	for _, message := range history {
-		switch message.Role {
+	fmt.Printf("Slack conversation\nchannel  : %s\nthread_ts: %s\nTTL      : %s\n\n", channel, threadTs, ttl)
+
+	for _, m := range history {
+		label := m.Role
+
+		switch m.Role {
 		case "user":
-			fmt.Printf("User:\n%s\n\n", message.Content)
-
+			label = "User"
 		case "assistant":
-			fmt.Printf("Assistant:\n%s\n\n", message.Content)
-
-		default:
-			fmt.Printf("%s:\n%s\n\n", message.Role, message.Content)
+			label = "Assistant"
 		}
+
+		fmt.Printf("%s (%s):\n%s\n\n", label, m.CreatedAt.Local().Format(time.DateTime), m.Content)
 	}
 }
