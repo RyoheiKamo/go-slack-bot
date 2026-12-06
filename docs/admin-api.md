@@ -21,13 +21,8 @@ Laravel Sanctum の **SPA 認証（Cookie セッション）** と同じ手順�
 - Cookie は `HttpOnly`（セッション）・`SameSite=Lax` です。HTTPS で公開するときは `ADMIN_COOKIE_SECURE=true` にして `Secure` 属性を付けてください（[deployment.md](deployment.md)）
 - ログイン試行の制限に使う IP は接続元です。リバースプロキシの後ろでは `TRUSTED_PROXIES` に指定したプロキシからの `X-Forwarded-For` を使います
 - 管理画面は API と同じオリジン（Vite のプロキシ、または同じドメインのリバースプロキシ）から使う前提です。CORS には対応していません
-- 管理ユーザーは次のコマンドで作ります。`users` テーブルのユーザーは全員が管理者扱いです
-
-```bash
-docker compose exec app /usr/local/bin/admin create-user <email> [--name=表示名]
-```
-
-パスワード（8 文字以上）は画面に表示せずに 2 回入力します。表示名を省略するとメールアドレスの `@` より前を使います。パスワードは bcrypt で保存し、Laravel 版で作ったユーザー（`$2y$` のハッシュ）もそのままログインできます。
+- パスワードが変わった、またはユーザーが削除されたセッションは、次のリクエストで破棄して `401` を返します（ログイン時のパスワードハッシュから作った値をセッションに入れて照合しています）
+- 管理ユーザーは `admin` コマンド（`create-user` / `list-users` / `change-password` / `delete-user`）で管理します。使い方は [operations.md](operations.md#管理ユーザー) を参照してください。パスワードは bcrypt で保存し、Laravel 版で作ったユーザー（`$2y$` のハッシュ）もそのままログインできます
 
 ## 共通仕様
 
@@ -182,3 +177,4 @@ MySQL に永続化済みの会話だけが対象です。Redis にしかない�
 | `job_name` | `App\Jobs\ProcessSlackMessageJob` などのクラス名 | `ProcessSlackMessageJob` などの名前 |
 | `exception` | スタックトレースを含む例外 | エラーメッセージ（Go のエラーにはスタックトレースがない） |
 | 管理ユーザーの作成 | `php artisan admin:create-user` | `admin create-user`（同じ引数） |
+| 管理ユーザーの一覧・パスワード変更・削除 | なし | `admin list-users` / `change-password` / `delete-user` |

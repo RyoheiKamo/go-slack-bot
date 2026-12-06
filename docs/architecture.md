@@ -167,7 +167,7 @@ erDiagram
 ```
 
 - テーブル定義は Laravel 版と同じです。各テーブルに `created_at` / `updated_at` があります
-- `users` は管理画面のログインユーザーです（全員が管理者扱い。`admin create-user` で作る）
+- `users` は管理画面のログインユーザーです（全員が管理者扱い。`admin` コマンドで作成・一覧・パスワード変更・削除する）
 - `slack_channels` と `conversations.channel` は同じチャンネル ID を持ちますが、外部キーではつないでいません
 - `display_name` / `real_name` / `name` は今のところ保存していません（列だけ用意しています）
 - 時刻はすべて UTC で保存します

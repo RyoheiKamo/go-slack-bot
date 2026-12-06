@@ -38,6 +38,8 @@ http://localhost:5173/admin/ を開きます。ログインユーザーは次の
 docker compose exec app /usr/local/bin/admin create-user admin@example.com
 ```
 
+パスワード変更・削除などは [docs/operations.md](../docs/operations.md#管理ユーザー) を参照してください。
+
 開発サーバーは `/api` と `/sanctum` を `localhost:8081` へプロキシします（`vite.config.ts`）。ブラウザからは同じオリジンに見えるため、Cookie による認証がそのまま使えます。
 
 ## 本番

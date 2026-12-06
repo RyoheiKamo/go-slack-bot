@@ -43,6 +43,40 @@ func TestUserRepository(t *testing.T) {
 	if _, err := repo.Create(ctx, "dup", "admin@example.com", "x", time.Now().UTC()); err == nil {
 		t.Error("duplicate email must fail")
 	}
+
+	otherID, err := repo.Create(ctx, "other", "other@example.com", "$2a$10$other", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := repo.List(ctx)
+	if err != nil || len(list) != 2 || list[0].ID != id || list[1].Email != "other@example.com" {
+		t.Fatalf("list = %+v %v", list, err)
+	}
+
+	if err := repo.UpdatePassword(ctx, id, "$2a$10$changed", time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+
+	if u, err := repo.FindByID(ctx, id); err != nil || u.Password != "$2a$10$changed" {
+		t.Errorf("after update = %+v %v", u, err)
+	}
+
+	if err := repo.UpdatePassword(ctx, otherID+100, "x", time.Now().UTC()); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("update missing err = %v", err)
+	}
+
+	if err := repo.Delete(ctx, otherID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repo.Delete(ctx, otherID); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("delete twice err = %v", err)
+	}
+
+	if list, _ := repo.List(ctx); len(list) != 1 {
+		t.Errorf("list after delete = %+v", list)
+	}
 }
 
 func TestAdminQueryRepository_Conversations(t *testing.T) {

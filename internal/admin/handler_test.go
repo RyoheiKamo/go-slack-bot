@@ -91,6 +91,7 @@ func (f *fakeQueries) ListSlackChannels(context.Context, repository.SlackChannel
 }
 
 type testEnv struct {
+	users     *fakeUsers
 	server    *httptest.Server
 	client    *http.Client
 	queries   *fakeQueries
@@ -120,9 +121,10 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 
 	queries := &fakeQueries{}
+	users := &fakeUsers{users: []*repository.User{{ID: 7, Name: "admin", Email: testEmail, Password: string(hash)}}}
 
 	h := NewHandler(Options{
-		Users:      &fakeUsers{users: []*repository.User{{ID: 7, Name: "admin", Email: testEmail, Password: string(hash)}}},
+		Users:      users,
 		Queries:    queries,
 		FailedJobs: NewAsynqFailedJobStore(inspector),
 		Sessions:   NewSessionStore(rdb, time.Hour),
@@ -141,6 +143,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 
 	return &testEnv{
+		users:     users,
 		server:    srv,
 		client:    &http.Client{Jar: jar},
 		queries:   queries,
@@ -489,5 +492,56 @@ func TestNormalizeBcrypt(t *testing.T) {
 
 	if err := bcrypt.CompareHashAndPassword(normalizeBcrypt(php), []byte("secret-password")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPasswordChangeEndsExistingSessions(t *testing.T) {
+	e := newTestEnv(t)
+	e.login(t)
+
+	if status, _ := e.do(t, http.MethodGet, "/api/admin/me", nil); status != http.StatusOK {
+		t.Fatalf("me = %d", status)
+	}
+
+	// admin change-password と同じく、DB のパスワードハッシュが変わる
+	newHash, err := bcrypt.GenerateFromPassword([]byte("new-password-456"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.users.users[0].Password = string(newHash)
+
+	if status, _ := e.do(t, http.MethodGet, "/api/admin/me", nil); status != http.StatusUnauthorized {
+		t.Fatalf("me after password change = %d, want 401", status)
+	}
+
+	if e.cookie(t, SessionCookieName) != "" {
+		t.Error("session cookie must be cleared")
+	}
+
+	// 古いパスワードではログインできず、新しいパスワードではログインできる
+	e.do(t, http.MethodGet, "/sanctum/csrf-cookie", nil)
+
+	if status, _ := e.do(t, http.MethodPost, "/api/admin/login", map[string]string{"email": testEmail, "password": testPassword}); status != http.StatusUnprocessableEntity {
+		t.Fatalf("login with old password = %d", status)
+	}
+
+	if status, _ := e.do(t, http.MethodPost, "/api/admin/login", map[string]string{"email": testEmail, "password": "new-password-456"}); status != http.StatusOK {
+		t.Fatalf("login with new password = %d", status)
+	}
+
+	if status, _ := e.do(t, http.MethodGet, "/api/admin/me", nil); status != http.StatusOK {
+		t.Fatalf("me after re-login = %d", status)
+	}
+}
+
+func TestDeletedUserIsLoggedOut(t *testing.T) {
+	e := newTestEnv(t)
+	e.login(t)
+
+	e.users.users = nil
+
+	if status, _ := e.do(t, http.MethodGet, "/api/admin/conversations", nil); status != http.StatusUnauthorized {
+		t.Fatalf("conversations after delete = %d, want 401", status)
 	}
 }

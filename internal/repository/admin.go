@@ -78,6 +78,72 @@ func (r *UserRepository) ExistsByEmail(ctx context.Context, email string) (bool,
 	return n > 0, nil
 }
 
+// UserSummary はユーザー一覧の 1 行（パスワードは含めない）。
+type UserSummary struct {
+	ID        int64
+	Name      string
+	Email     string
+	CreatedAt time.Time
+}
+
+// List はユーザーを ID 順に返す。
+func (r *UserRepository) List(ctx context.Context) ([]UserSummary, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT id, name, email, created_at FROM users ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var users []UserSummary
+
+	for rows.Next() {
+		var u UserSummary
+		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.CreatedAt); err != nil {
+			return nil, err
+		}
+
+		users = append(users, u)
+	}
+
+	return users, rows.Err()
+}
+
+// UpdatePassword はパスワード（bcrypt のハッシュ）を変える。ユーザーがいなければ ErrNotFound。
+func (r *UserRepository) UpdatePassword(ctx context.Context, id int64, passwordHash string, now time.Time) error {
+	res, err := r.db.ExecContext(ctx,
+		"UPDATE users SET password = ?, remember_token = NULL, updated_at = ? WHERE id = ?",
+		passwordHash, now, id,
+	)
+	if err != nil {
+		return err
+	}
+
+	return requireAffected(res)
+}
+
+// Delete はユーザーを消す。ユーザーがいなければ ErrNotFound。
+func (r *UserRepository) Delete(ctx context.Context, id int64) error {
+	res, err := r.db.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+
+	return requireAffected(res)
+}
+
+func requireAffected(res sql.Result) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if n == 0 {
+		return ErrNotFound
+	}
+
+	return nil
+}
+
 // Page は一覧のページ指定。
 type Page struct {
 	Number  int // 1 始まり

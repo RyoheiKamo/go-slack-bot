@@ -113,15 +113,24 @@ func (h *Handler) requireAuth(next http.Handler) http.Handler {
 		}
 
 		user, err := h.users.FindByID(r.Context(), sess.UserID)
-		if errors.Is(err, repository.ErrNotFound) {
-			// ログイン後にユーザーが削除された
-			writeMessage(w, http.StatusUnauthorized, "Unauthenticated.")
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			writeServerError(w, r, err)
 
 			return
 		}
 
-		if err != nil {
-			writeServerError(w, r, err)
+		// ログイン後にユーザーが削除された、またはパスワードが変わった場合は、セッションを消して未ログインに戻す
+		if user == nil || subtle.ConstantTimeCompare(
+			[]byte(sess.PasswordFingerprint), []byte(passwordFingerprint(user.Password)),
+		) != 1 {
+			if err := h.sessions.Destroy(r.Context(), sess.ID); err != nil {
+				writeServerError(w, r, err)
+
+				return
+			}
+
+			h.replaceSessionCookies(w, nil)
+			writeMessage(w, http.StatusUnauthorized, "Unauthenticated.")
 
 			return
 		}
@@ -229,6 +238,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sess.UserID = user.ID
+	sess.PasswordFingerprint = passwordFingerprint(user.Password)
 
 	if err := h.sessions.Save(r.Context(), sess); err != nil {
 		writeServerError(w, r, err)

@@ -40,6 +40,22 @@ docker compose logs -f app worker scheduler
 | `… attempt failed, will retry` | ジョブが失敗し、再試行を待っている |
 | `… failed` | ジョブが再試行し尽くして archived に移った |
 
+## 管理ユーザー
+
+管理画面のログインユーザーは `admin` コマンドで管理します。`users` テーブルのユーザーは全員が管理者扱いです。
+
+| 操作 | コマンド |
+|---|---|
+| 作成 | `docker compose exec app /usr/local/bin/admin create-user <email> [--name=表示名]` |
+| 一覧 | `docker compose exec app /usr/local/bin/admin list-users` |
+| パスワード変更 | `docker compose exec app /usr/local/bin/admin change-password <email>` |
+| 削除 | `docker compose exec app /usr/local/bin/admin delete-user <email> [--yes]` |
+
+- パスワード（8 文字以上）は画面に表示せずに 2 回入力します
+- **パスワードを変えたり、ユーザーを削除したりすると、そのユーザーのログイン中のセッションはすべて無効になります。** ブラウザは次の操作でログイン画面に戻ります
+- 削除の前には確認が出ます（`y` で削除）。`--yes` を付けると確認しません。最後の 1 人を消すときは注意が出ます（`create-user` で作り直せます）
+- `app` が止まっているときは、`exec` の代わりに `docker compose run --rm app /usr/local/bin/admin …` を使います
+
 ## キューワーカー
 
 - 同時に 10 件まで処理します（`cmd/worker/main.go` の `concurrency`）
