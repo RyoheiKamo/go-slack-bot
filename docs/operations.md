@@ -54,9 +54,11 @@ docker compose up -d --build
 
 ## 失敗ジョブ
 
-再試行し尽くしたジョブは asynq の **archived** に残ります（保持期間は asynq の既定で 90 日、最大 10,000 件）。asynq の CLI で確認・再実行・削除できます。
+再試行し尽くしたジョブは asynq の **archived** に残ります（保持期間は asynq の既定で 90 日、最大 10,000 件）。
 
-CLI のインストール：
+**管理画面の「失敗ジョブ」**（`/admin/failed-jobs`）で、一覧・エラー内容・ジョブの内容を確認し、再実行・削除できます。再実行と削除はログ（`Failed job retried from admin` / `Failed job deleted from admin`）に残ります。
+
+asynq の CLI でも同じ操作ができます。CLI のインストール：
 
 ```bash
 go install github.com/hibiken/asynq/tools/asynq@latest

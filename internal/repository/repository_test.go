@@ -37,7 +37,7 @@ func openTestDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 
-	for _, table := range []string{"conversation_messages", "conversations", "slack_users", "slack_channels", "openai_usage_logs"} {
+	for _, table := range []string{"conversation_messages", "conversations", "slack_users", "slack_channels", "openai_usage_logs", "users"} {
 		if _, err := db.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			t.Fatal(err)
 		}

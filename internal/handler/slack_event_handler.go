@@ -91,8 +91,13 @@ func writeOK(w http.ResponseWriter) {
 }
 
 // NewRouter はアプリのルーティングを返す。
-func NewRouter(slackEvents http.Handler) http.Handler {
+// register には、ほかのルート（管理 API など）を登録する関数を渡す。
+func NewRouter(slackEvents http.Handler, register ...func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
+
+	for _, f := range register {
+		f(mux)
+	}
 
 	mux.Handle("POST /api/slack/events", slackEvents)
 	// 以前の Request URL（/slack/events）で設定済みの Slack アプリ向けの互換パス

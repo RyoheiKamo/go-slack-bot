@@ -9,9 +9,11 @@
 │   ├── worker/          キューワーカー（worker コンテナ）
 │   ├── scheduler/       定期ジョブの投入（scheduler コンテナ）
 │   ├── migrate/         マイグレーションの適用（migrate コンテナ）
+│   ├── admin/           管理ユーザーの作成（admin create-user）
 │   ├── listhistory/     Redis の会話履歴の一覧（開発・調査用）
 │   └── showhistory/     Redis の会話履歴の表示（開発・調査用）
 ├── internal/
+│   ├── admin/           管理 API（認証・一覧・失敗ジョブ）
 │   ├── config/          環境変数の読み込み、システムプロンプト、履歴のトークン上限
 │   ├── database/        MySQL の接続、マイグレーション（migrations/*.sql）
 │   ├── handler/         HTTP のエンドポイント（Slack イベント）
@@ -19,6 +21,7 @@
 │   ├── logging/         ロガーの設定
 │   ├── repository/      MySQL のテーブルごとの読み書き
 │   └── service/         業務ロジック（Slack / OpenAI / 会話履歴）
+├── admin/               管理画面（React。admin/README.md）
 ├── docker/app/          Dockerfile
 ├── docs/                ドキュメント
 └── docker-compose.yml
@@ -33,6 +36,9 @@ Laravel 版との対応は次のとおりです。
 | `app/Jobs/*`、`routes/console.php` | `internal/job` |
 | `app/Repositories/*`、`app/Models/*` | `internal/repository` |
 | `database/migrations` | `internal/database/migrations` |
+| `app/Http/Controllers/Admin/*`、`app/Http/Resources/Admin/*` | `internal/admin` |
+| `app/Console/Commands/CreateAdminUser` | `cmd/admin` |
+| `admin/` | `admin/`（同じコード。`vite.config.ts` のプロキシ先だけ 8081 に変更） |
 | `config/openai.php` | `internal/config/openai.go` |
 | `php artisan queue:work` / `schedule:work` / `migrate` | `cmd/worker` / `cmd/scheduler` / `cmd/migrate` |
 
@@ -74,6 +80,8 @@ go test -run TestConversationService ./internal/service/
 
 - Redis を使うテストは [miniredis](https://github.com/alicebob/miniredis)（インメモリの Redis）で動くので、Redis の起動は不要です
 - 外部 API（Slack / OpenAI）は `httptest` のサーバーに差し替えており、実際には呼びません
+- 管理 API のテスト（`internal/admin`）は、React の `apiFetch` と同じ手順（CSRF Cookie → ログイン → `X-XSRF-TOKEN` 付きのリクエスト）で一連の流れを確かめています。失敗ジョブは miniredis 上の asynq で実際に archived タスクを作って確かめます
+- 管理画面のテストは `cd admin && npx vitest run` で動きます（[admin/README.md](../admin/README.md)）
 - MySQL を使う結合テスト（`internal/repository`）は、環境変数 `TEST_MYSQL_DSN` があるときだけ動きます。テスト用の DB を指定してください（テーブルの中身を消します）
 
 ```bash
@@ -102,12 +110,13 @@ CI と同じチェックをローカルで実行できます。
 
 ## CI（GitHub Actions）
 
-`.github/workflows/ci.yml` で、`main` と `feature/**` への push、`main` 向けのプルリクエストのたびに次の 3 ジョブが並列で動きます。
+`.github/workflows/ci.yml` で、`main` と `feature/**` への push、`main` 向けのプルリクエストのたびに次の 4 ジョブが並列で動きます。
 
 | ジョブ | 内容 |
 |---|---|
 | `quality` | `go mod tidy` の差分確認、gofmt、`go vet` |
 | `test` | MySQL を立てて `go test -race ./...`（結合テストを含む） |
+| `admin` | 管理画面の oxlint（警告もエラー扱い）、Vitest、型チェックとビルド |
 | `docker` | Docker イメージのビルド |
 
 同じブランチに新しい push があると、古い実行はキャンセルされます。

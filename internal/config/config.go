@@ -33,6 +33,16 @@ type Config struct {
 	DB DBConfig
 
 	HTTPAddr string
+
+	Admin AdminConfig
+}
+
+// AdminConfig は管理 API の設定。
+type AdminConfig struct {
+	// SessionLifetime は最後の操作からログインが切れるまでの時間。
+	SessionLifetime time.Duration
+	// CookieSecure は Cookie に Secure 属性を付けるか（HTTPS で公開するときは true）。
+	CookieSecure bool
 }
 
 // DBConfig は MySQL への接続設定。
@@ -85,6 +95,20 @@ func Load(required Requirement) (*Config, error) {
 		return nil, err
 	}
 
+	sessionMinutes, err := intEnv("ADMIN_SESSION_LIFETIME", 120)
+	if err != nil {
+		return nil, err
+	}
+
+	if sessionMinutes <= 0 {
+		return nil, errors.New("ADMIN_SESSION_LIFETIME must be positive")
+	}
+
+	cookieSecure, err := boolEnv("ADMIN_COOKIE_SECURE", false)
+	if err != nil {
+		return nil, err
+	}
+
 	cfg := &Config{
 		SlackBotToken:      os.Getenv("SLACK_BOT_TOKEN"),
 		SlackSigningSecret: os.Getenv("SLACK_SIGNING_SECRET"),
@@ -104,6 +128,10 @@ func Load(required Requirement) (*Config, error) {
 			Password: os.Getenv("DB_PASSWORD"),
 		},
 		HTTPAddr: envOr("HTTP_ADDR", ":8080"),
+		Admin: AdminConfig{
+			SessionLifetime: time.Duration(sessionMinutes) * time.Minute,
+			CookieSecure:    cookieSecure,
+		},
 	}
 
 	var missing []string
@@ -145,6 +173,20 @@ func intEnv(key string, fallback int) (int, error) {
 	}
 
 	return n, nil
+}
+
+func boolEnv(key string, fallback bool) (bool, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback, nil
+	}
+
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("invalid %s: %w", key, err)
+	}
+
+	return b, nil
 }
 
 func durationSeconds(key string, fallback int) (time.Duration, error) {

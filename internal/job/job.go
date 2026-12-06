@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 
 	"github.com/RyoheiKamo/go-slack-bot/internal/service"
@@ -91,7 +92,7 @@ func (d *Dispatcher) DispatchPersistChatHistory(ctx context.Context, channel, th
 		return err
 	}
 
-	opts := append(defaultOptions(), asynq.TaskID(TypePersistChatHistory+":"+channel+":"+threadTs))
+	opts := append(defaultOptions(), asynq.TaskID(PersistTaskID(channel, threadTs)))
 
 	_, err = d.client.EnqueueContext(ctx, asynq.NewTask(TypePersistChatHistory, payload), opts...)
 	if errors.Is(err, asynq.ErrTaskIDConflict) {
@@ -105,6 +106,15 @@ func (d *Dispatcher) DispatchPersistChatHistory(ctx context.Context, channel, th
 	}
 
 	return nil
+}
+
+// persistTaskNamespace は永続化ジョブのタスク ID（UUIDv5）を作るための名前空間。
+var persistTaskNamespace = uuid.NewSHA1(uuid.NameSpaceURL, []byte("go-slack-bot:"+TypePersistChatHistory))
+
+// PersistTaskID は会話ごとに決まる永続化ジョブのタスク ID を返す。
+// 管理画面で失敗ジョブを UUID で扱えるように、UUID の形にしている。
+func PersistTaskID(channel, threadTs string) string {
+	return uuid.NewSHA1(persistTaskNamespace, []byte(channel+":"+threadTs)).String()
 }
 
 func defaultOptions() []asynq.Option {
@@ -178,6 +188,15 @@ func (h *Handlers) dispatchInactive(ctx context.Context, _ *asynq.Task) error {
 	return nil
 }
 
+// JobName はタスクの種類に対応するジョブ名（ログや管理画面に出す名前）を返す。
+func JobName(taskType string) string {
+	if name := jobNames[taskType]; name != "" {
+		return name
+	}
+
+	return taskType
+}
+
 // jobNames はログに出すジョブ名。
 var jobNames = map[string]string{
 	TypeProcessSlackMessage: "ProcessSlackMessageJob",
@@ -192,10 +211,7 @@ func ErrorHandler(ctx context.Context, t *asynq.Task, err error) {
 	maxRetry, _ := asynq.GetMaxRetry(ctx)
 	taskID, _ := asynq.GetTaskID(ctx)
 
-	name := jobNames[t.Type()]
-	if name == "" {
-		name = t.Type()
-	}
+	name := JobName(t.Type())
 
 	args := []any{
 		"task_id", taskID,

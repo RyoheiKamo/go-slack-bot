@@ -1,4 +1,4 @@
-# server / worker / scheduler / migrate を 1 つのイメージにまとめてビルドする。
+# server / worker / scheduler / migrate / admin を 1 つのイメージにまとめてビルドする。
 # docker-compose.yml の各サービスは command で起動するバイナリを選ぶ。
 
 FROM golang:1.27 AS build

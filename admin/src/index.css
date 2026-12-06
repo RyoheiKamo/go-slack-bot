@@ -1,0 +1,271 @@
+/*
+ * 管理画面の共通スタイル。
+ * 色は CSS 変数で定義し、OS のライト／ダーク設定の両方で読めるようにする。
+ */
+:root {
+  color-scheme: light dark;
+
+  --color-text: #222;
+  --color-text-muted: #666;
+  --color-bg: #f7f7f7;
+  --color-surface: #fff;
+  --color-surface-header: #f0f0f0;
+  --color-surface-hover: #f8f8f8;
+  --color-border: #ddd;
+  --color-error: #c62828;
+
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-text: #e6e6e6;
+    --color-text-muted: #a0a0a0;
+    --color-bg: #16171d;
+    --color-surface: #1f2028;
+    --color-surface-header: #2a2b35;
+    --color-surface-hover: #262732;
+    --color-border: #3a3c48;
+    --color-error: #ff8a80;
+  }
+}
+
+body {
+  margin: 0;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px;
+}
+
+h1 {
+  margin: 0 0 24px;
+  font-size: 28px;
+}
+
+h2 {
+  margin: 32px 0 12px;
+  font-size: 20px;
+}
+
+p {
+  margin: 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-surface);
+}
+
+th,
+td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--color-surface-header);
+}
+
+tbody tr:hover {
+  background: var(--color-surface-hover);
+}
+
+button {
+  padding: 8px 16px;
+  margin-right: 8px;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+input {
+  padding: 8px;
+  margin: 0 12px 16px 4px;
+}
+
+label {
+  font-weight: 600;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 8px 16px;
+  padding: 20px;
+  background: var(--color-surface);
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0;
+}
+
+article {
+  margin-bottom: 16px;
+  padding: 16px;
+  background: var(--color-surface);
+  border-radius: 4px;
+}
+
+article p {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+article small {
+  color: var(--color-text-muted);
+}
+
+.search-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.search-form input {
+  margin: 0;
+  min-width: 180px;
+}
+
+.search-form button {
+  margin: 0;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+
+.pagination-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.pagination-buttons button {
+  margin: 0;
+}
+
+.admin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 32px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.admin-header-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-header-user button {
+  margin: 0;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 360px;
+}
+
+.login-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.login-form input {
+  margin: 0;
+}
+
+.login-form [role="alert"] {
+  margin: 0;
+  color: var(--color-error);
+}
+
+.admin-nav {
+  display: flex;
+  gap: 16px;
+  margin-right: auto;
+}
+
+.admin-nav a {
+  color: #555;
+  text-decoration: none;
+}
+
+.admin-nav a.active {
+  color: #222;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.exception-summary {
+  max-width: 480px;
+  text-align: left;
+  word-break: break-word;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.action-buttons button {
+  margin: 0;
+}
+
+button.danger {
+  color: #c62828;
+}
+
+.notice {
+  padding: 12px 16px;
+  background: #e8f5e9;
+  border-radius: 4px;
+}
+
+.code-block {
+  max-height: 480px;
+  overflow: auto;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: left;
+  white-space: pre;
+}

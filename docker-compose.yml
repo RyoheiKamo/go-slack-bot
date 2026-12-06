@@ -33,7 +33,7 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # HTTP サーバー（Slack のイベントを受け付けてジョブを投入する）
+  # HTTP サーバー（Slack のイベントを受け付けてジョブを投入する。管理 API も提供する）
   app:
     <<: *go
     command: ["/usr/local/bin/server"]
