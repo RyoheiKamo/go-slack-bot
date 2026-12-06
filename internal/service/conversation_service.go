@@ -55,7 +55,7 @@ type SlackMessage struct {
 }
 
 // ConversationService は返信処理の本体。
-// 履歴の追加・取得、OpenAI の呼び出し、Slack への返信を行う。
+// 履歴の追加・取得、Claude の呼び出し、Slack への返信を行う。
 type ConversationService struct {
 	history          chatHistoryStore
 	locker           threadLocker
@@ -88,7 +88,7 @@ func NewConversationService(
 
 // Process はメンション 1 件を処理する。同じスレッドの処理は 1 件ずつ順番に行う。
 //
-// OpenAI のエラーなど想定内の失敗（*UserFacingError）は、エラーメッセージを
+// Claude API のエラーなど想定内の失敗（*UserFacingError）は、エラーメッセージを
 // スレッドに返信して nil を返す（ジョブは再試行しない）。
 // Slack への返信の失敗もログに残すだけで nil を返す。
 // Redis や MySQL の障害など想定外のエラーだけを返し、ジョブを再試行させる。

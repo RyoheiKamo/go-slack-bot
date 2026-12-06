@@ -1,5 +1,5 @@
 // worker はキューのジョブを処理する（queue-worker コンテナ）。
-// 返信処理（OpenAI → Slack）と、会話履歴の MySQL への永続化を行う。
+// 返信処理（Claude → Slack）と、会話履歴の MySQL への永続化を行う。
 package main
 
 import (
@@ -24,7 +24,7 @@ const (
 
 	// shutdownTimeout は停止時に処理中のジョブを待つ時間。
 	// docker-compose.yml の stop_grace_period はこれより長くすること。
-	shutdownTimeout = 90 * time.Second
+	shutdownTimeout = 130 * time.Second
 )
 
 func main() {
@@ -37,7 +37,7 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load(config.RequireSlackBotToken | config.RequireOpenAI)
+	cfg, err := config.Load(config.RequireSlackBotToken | config.RequireAnthropic)
 	if err != nil {
 		return err
 	}
@@ -64,14 +64,18 @@ func run() error {
 		Conversation: service.NewConversationService(
 			chatHistory,
 			service.NewThreadLocker(redisClient),
-			service.NewOpenAIService(
-				cfg.OpenAIBaseURL,
-				cfg.OpenAIAPIKey,
-				cfg.OpenAIModel,
-				config.OpenAIInstructions,
-				cfg.OpenAITimeout,
-				repository.NewOpenAIUsageLogRepository(db),
-			),
+			service.NewClaudeService(service.ClaudeOptions{
+				BaseURL:         cfg.Anthropic.BaseURL,
+				APIKey:          cfg.Anthropic.APIKey,
+				Model:           cfg.Anthropic.Model,
+				Effort:          cfg.Anthropic.Effort,
+				MaxTokens:       cfg.Anthropic.MaxTokens,
+				Timeout:         cfg.Anthropic.Timeout,
+				RefusalFallback: cfg.Anthropic.RefusalFallback,
+				MaxRetries:      2,
+				System:          config.AssistantInstructions,
+				Usage:           repository.NewUsageLogRepository(db),
+			}),
 			service.NewSlackMessageService(cfg.SlackAPIBaseURL, cfg.SlackBotToken),
 			repository.NewSlackUserRepository(db),
 			repository.NewSlackChannelRepository(db),

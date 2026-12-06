@@ -31,7 +31,7 @@ const (
 	MaxRetry = 2
 
 	// Timeout は 1 回の実行の制限時間。
-	Timeout = 60 * time.Second
+	Timeout = 120 * time.Second
 
 	// InactiveAfter は最終更新からこの時間が経った会話を永続化する。
 	InactiveAfter = 30 * time.Minute

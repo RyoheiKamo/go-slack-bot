@@ -56,7 +56,7 @@ func TestConversationService_Process(t *testing.T) {
 	}
 
 	if sent := f.generator.received[0]; len(sent) != 1 || sent[0].Content != "質問です" {
-		t.Errorf("history sent to OpenAI = %+v", sent)
+		t.Errorf("history sent to Claude = %+v", sent)
 	}
 
 	if len(f.sender.sent) != 1 || f.sender.sent[0] != (sentMessage{"C1", "回答です", "100.1"}) {
@@ -107,7 +107,7 @@ func TestConversationService_Reset(t *testing.T) {
 	}
 
 	if len(f.generator.received) != 0 {
-		t.Error("OpenAI must not be called on /reset")
+		t.Error("Claude must not be called on /reset")
 	}
 
 	if len(f.sender.sent) != 1 || f.sender.sent[0].Text != resetDoneMessage {
@@ -136,7 +136,7 @@ func TestConversationService_EmptyMessage(t *testing.T) {
 	}
 
 	if len(f.generator.received) != 0 {
-		t.Error("OpenAI must not be called for an empty message")
+		t.Error("Claude must not be called for an empty message")
 	}
 
 	if len(f.sender.sent) != 1 || f.sender.sent[0].Text != emptyMessageMessage {

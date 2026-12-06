@@ -37,7 +37,7 @@ func openTestDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 
-	for _, table := range []string{"conversation_messages", "conversations", "slack_users", "slack_channels", "openai_usage_logs", "users"} {
+	for _, table := range []string{"conversation_messages", "conversations", "slack_users", "slack_channels", "ai_usage_logs", "users"} {
 		if _, err := db.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			t.Fatal(err)
 		}
@@ -125,18 +125,18 @@ func TestSlackChannelRepository_Touch(t *testing.T) {
 	}
 }
 
-func TestOpenAIUsageLogRepository_Create(t *testing.T) {
+func TestUsageLogRepository_Create(t *testing.T) {
 	db := openTestDB(t)
 	now := time.Now().UTC()
 
-	err := repository.NewOpenAIUsageLogRepository(db).Create(context.Background(), repository.OpenAIUsageLog{
-		Model: "gpt-test", InputTokens: 1, OutputTokens: 2, TotalTokens: 3, RequestedAt: now,
+	err := repository.NewUsageLogRepository(db).Create(context.Background(), repository.UsageLog{
+		Model: "claude-test", InputTokens: 1, OutputTokens: 2, TotalTokens: 3, RequestedAt: now,
 	}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if n := count(t, db, "SELECT COUNT(*) FROM openai_usage_logs WHERE model = 'gpt-test' AND total_tokens = 3"); n != 1 {
+	if n := count(t, db, "SELECT COUNT(*) FROM ai_usage_logs WHERE model = 'claude-test' AND total_tokens = 3"); n != 1 {
 		t.Errorf("rows = %d, want 1", n)
 	}
 }

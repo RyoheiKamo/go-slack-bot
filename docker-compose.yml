@@ -51,8 +51,8 @@ services:
     <<: *go
     command: ["/usr/local/bin/worker"]
     depends_on: *go-depends
-    # 停止時は処理中のジョブが終わるまで待つ（worker の shutdownTimeout 90 秒より長くする）
-    stop_grace_period: 100s
+    # 停止時は処理中のジョブが終わるまで待つ（worker の shutdownTimeout 130 秒より長くする）
+    stop_grace_period: 140s
     restart: unless-stopped
 
   # スケジューラ（5 分ごとに永続化の定期ジョブを投入する）

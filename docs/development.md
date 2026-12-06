@@ -20,7 +20,7 @@
 │   ├── job/             asynq のジョブ（投入と処理）
 │   ├── logging/         ロガーの設定
 │   ├── repository/      MySQL のテーブルごとの読み書き
-│   └── service/         業務ロジック（Slack / OpenAI / 会話履歴）
+│   └── service/         業務ロジック（Slack / Claude / 会話履歴）
 ├── admin/               管理画面（React。admin/README.md）
 ├── docker/app/          Dockerfile
 ├── docs/                ドキュメント
@@ -39,7 +39,7 @@ Laravel 版との対応は次のとおりです。
 | `app/Http/Controllers/Admin/*`、`app/Http/Resources/Admin/*` | `internal/admin` |
 | `app/Console/Commands/CreateAdminUser` | `cmd/admin` |
 | `admin/` | `admin/`（処理は同じ。`vite.config.ts` のプロキシ先を 8081 に、`base` を `/admin/` にし、Laravel 前提のコメント・テストデータを Go 版に合わせた） |
-| `config/openai.php` | `internal/config/openai.go` |
+| `config/openai.php` | `internal/config/assistant.go`（回答の生成は OpenAI ではなく Claude） |
 | `php artisan queue:work` / `schedule:work` / `migrate` | `cmd/worker` / `cmd/scheduler` / `cmd/migrate` |
 
 業務ロジックは `internal/service` に置き、ハンドラとジョブは薄く保つ方針です。サービスが使う依存は小さなインターフェースで受け取り、テストでは差し替えています。各型の役割は [architecture.md](architecture.md#主要な型) を参照してください。
@@ -66,7 +66,7 @@ go run ./cmd/server
 
 `worker` と `scheduler` も同じように `go run ./cmd/worker`、`go run ./cmd/scheduler` で起動します。`.env.example` の `DB_*` と `REDIS_ADDR` は、このようにホストから接続する場合の値です。
 
-OpenAI と Slack の接続先は `OPENAI_BASE_URL`（既定 `https://api.openai.com/v1`）と `SLACK_API_BASE_URL`（既定 `https://slack.com/api`）で変えられます。動作確認用の偽サーバーに向けるときに使います。
+Claude と Slack の接続先は `ANTHROPIC_BASE_URL`（既定 `https://api.anthropic.com`）と `SLACK_API_BASE_URL`（既定 `https://slack.com/api`）で変えられます。動作確認用の偽サーバーに向けるときに使います。
 
 ## テスト
 
@@ -79,7 +79,7 @@ go test -run TestConversationService ./internal/service/
 ```
 
 - Redis を使うテストは [miniredis](https://github.com/alicebob/miniredis)（インメモリの Redis）で動くので、Redis の起動は不要です
-- 外部 API（Slack / OpenAI）は `httptest` のサーバーに差し替えており、実際には呼びません
+- 外部 API（Slack / Claude）は `httptest` のサーバーに差し替えており、実際には呼びません
 - 管理 API のテスト（`internal/admin`）は、React の `apiFetch` と同じ手順（CSRF Cookie → ログイン → `X-XSRF-TOKEN` 付きのリクエスト）で一連の流れを確かめています。失敗ジョブは miniredis 上の asynq で実際に archived タスクを作って確かめます
 - 管理画面のテストは `cd admin && npx vitest run` で動きます（[admin/README.md](../admin/README.md)）
 - MySQL を使う結合テスト（`internal/repository`）は、環境変数 `TEST_MYSQL_DSN` があるときだけ動きます。テスト用の DB を指定してください（テーブルの中身を消します）
@@ -139,9 +139,9 @@ CI と同じチェックをローカルで実行できます。
 
 | やりたいこと | 場所 |
 |---|---|
-| ボットの口調・ルールを変える | `internal/config/openai.go` の `OpenAIInstructions` |
-| OpenAI へ送る履歴の量を変える | `internal/config/openai.go` の `MaxHistoryTokens` |
-| モデルを変える | `.env` の `OPENAI_MODEL` |
+| ボットの口調・ルールを変える | `internal/config/assistant.go` の `AssistantInstructions` |
+| Claude へ送る履歴の量を変える | `internal/config/assistant.go` の `MaxHistoryTokens` |
+| モデル・考える深さを変える | `.env` の `ANTHROPIC_MODEL`・`ANTHROPIC_EFFORT` |
 | 永続化までの待ち時間（30 分）や実行間隔（5 分）を変える | `internal/job/job.go` の `InactiveAfter` / `DispatchInactiveCron` |
 | ジョブの再試行回数・間隔を変える | `internal/job/job.go` の `MaxRetry` / `retryBackoff` |
 | Redis に残す履歴の件数（20 件）・保持期間（24 時間）を変える | `internal/service/chat_history_service.go` の定数 |

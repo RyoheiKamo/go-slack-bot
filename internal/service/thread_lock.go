@@ -19,7 +19,7 @@ var ErrLockTimeout = errors.New("timed out waiting for thread lock")
 type ThreadLocker struct {
 	redis redis.UniversalClient
 	// ttl はロックの有効期限。処理中にワーカーが落ちてもこの時間で解放される。
-	// ジョブの制限時間（60 秒）より長くして、処理中に期限が切れないようにする。
+	// ジョブの制限時間（120 秒）より長くして、処理中に期限が切れないようにする。
 	ttl time.Duration
 	// wait はロックを待つ最大時間。待ちきれないときはエラーを返し、ジョブの再試行に任せる
 	// （待ち時間もジョブの制限時間に含まれるため、長く待ちすぎない）。
@@ -31,7 +31,7 @@ type ThreadLocker struct {
 func NewThreadLocker(client redis.UniversalClient) *ThreadLocker {
 	return &ThreadLocker{
 		redis:    client,
-		ttl:      90 * time.Second,
+		ttl:      150 * time.Second,
 		wait:     20 * time.Second,
 		interval: 200 * time.Millisecond,
 	}

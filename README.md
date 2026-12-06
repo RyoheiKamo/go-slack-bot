@@ -1,13 +1,13 @@
 # Go Slack Bot
 
-Slack でメンションされると、スレッドの会話履歴をふまえて OpenAI で回答を生成し、同じスレッドに返信するボットです（Go 版）。構成は [ai-slack-bot](https://github.com/RyoheiKamo/ai-slack-bot)（Laravel 版）に揃えています。
+Slack でメンションされると、スレッドの会話履歴をふまえて Claude（Anthropic API）で回答を生成し、同じスレッドに返信するボットです（Go 版）。構成は [ai-slack-bot](https://github.com/RyoheiKamo/ai-slack-bot)（Laravel 版）に揃えています（回答の生成は、Laravel 版が OpenAI、Go 版が Claude です）。
 
 ## 主な機能
 
 - **Slack での会話**：`@ボット 質問` でスレッド内に回答。同じスレッドでは過去のやり取りを文脈として使う
 - **会話のリセット**：`@ボット /reset` でそのスレッドの会話履歴を消去
 - **会話履歴の保存**：直近の履歴は Redis に保持し、30 分やり取りがない会話は MySQL へ永続化
-- **OpenAI 使用量の記録**：リクエストごとのトークン数を `openai_usage_logs` に保存
+- **AI 使用量の記録**：リクエストごとのトークン数を `ai_usage_logs` に保存
 - **Slack ユーザー / チャンネルの記録**：初回利用日時と最終利用日時を保存
 - **管理画面**：会話履歴・Slack ユーザー・Slack チャンネルの閲覧、失敗ジョブの確認・再実行・削除（React の画面は Laravel 版と共通、管理 API は Go で実装）
 
@@ -19,7 +19,7 @@ Slack でメンションされると、スレッドの会話履歴をふまえ�
 | 管理画面 | React 19 + TypeScript + Vite（`admin/`。Laravel 版の画面をもとにしている） |
 | ジョブキュー | [asynq](https://github.com/hibiken/asynq)（Redis ベース。再試行・失敗ジョブの保持・定期実行） |
 | データストア | MySQL 8.4（永続データ）/ Redis 7（キュー・会話履歴・重複排除） |
-| 外部 API | Slack Events API・Web API（`chat.postMessage`）/ OpenAI Responses API |
+| 外部 API | Slack Events API・Web API（`chat.postMessage`）/ Claude（Anthropic Messages API、公式 Go SDK） |
 | 実行環境 | Docker Compose（migrate / app / worker / scheduler / mysql / redis） |
 | CI | GitHub Actions（gofmt / go vet / staticcheck / go test / 管理画面の lint・テスト・ビルド / Docker ビルド） |
 
@@ -30,7 +30,7 @@ flowchart LR
     Slack[Slack] -- "app_mention イベント" --> App["app :8081<br/>署名検証・重複排除"]
     App -- "ジョブ投入" --> Redis[(Redis)]
     Redis --> Worker["worker"]
-    Worker -- "回答生成" --> OpenAI[OpenAI API]
+    Worker -- "回答生成" --> Claude[Claude API]
     Worker -- "スレッドに返信" --> Slack
     Worker <-- "会話履歴" --> Redis
     Scheduler["scheduler<br/>5 分ごと"] -- "定期ジョブ投入" --> Redis
@@ -57,10 +57,12 @@ cp .env.example .env
 |---|---|
 | `SLACK_BOT_TOKEN` | Slack アプリの Bot User OAuth Token（`xoxb-...`） |
 | `SLACK_SIGNING_SECRET` | Slack アプリの Signing Secret |
-| `OPENAI_API_KEY` | OpenAI の API キー |
-| `OPENAI_MODEL` | 使用するモデル（既定値 `gpt-5.6`） |
+| `ANTHROPIC_API_KEY` | Claude（Anthropic API）の API キー |
+| `ANTHROPIC_MODEL` | 使用するモデル（既定値 `claude-opus-5-5`） |
 
-そのほかの変数（`OPENAI_TIMEOUT`、`DB_*`、`REDIS_ADDR`、`LOG_LEVEL` など）は `.env.example` のコメントを参照してください。
+そのほかの変数（`ANTHROPIC_EFFORT`、`ANTHROPIC_TIMEOUT`、`DB_*`、`REDIS_ADDR`、`LOG_LEVEL` など）は `.env.example` のコメントを参照してください。
+
+OpenAI を使っていた版から更新するときは、`.env` の `OPENAI_*` を削除して `ANTHROPIC_API_KEY` を設定してください。使用量のテーブル（`openai_usage_logs`）は、起動時の `migrate` が `ai_usage_logs` に名前を変えます（記録は残ります）。
 
 ### 2. コンテナを起動する
 

@@ -108,8 +108,8 @@ func (r *ConversationMessageRepository) CreateIfNotExists(ctx context.Context, m
 	return err
 }
 
-// OpenAIUsageLog は openai_usage_logs に保存する 1 回分の使用量。
-type OpenAIUsageLog struct {
+// UsageLog は ai_usage_logs に保存する、AI の回答 1 回分のトークン使用量。
+type UsageLog struct {
 	Model        string
 	InputTokens  int
 	OutputTokens int
@@ -117,19 +117,19 @@ type OpenAIUsageLog struct {
 	RequestedAt  time.Time
 }
 
-// OpenAIUsageLogRepository は openai_usage_logs テーブルを扱う。
-type OpenAIUsageLogRepository struct {
+// UsageLogRepository は ai_usage_logs テーブルを扱う。
+type UsageLogRepository struct {
 	db database.DBTX
 }
 
-func NewOpenAIUsageLogRepository(db database.DBTX) *OpenAIUsageLogRepository {
-	return &OpenAIUsageLogRepository{db: db}
+func NewUsageLogRepository(db database.DBTX) *UsageLogRepository {
+	return &UsageLogRepository{db: db}
 }
 
 // Create は使用量を 1 件保存する。
-func (r *OpenAIUsageLogRepository) Create(ctx context.Context, l OpenAIUsageLog, now time.Time) error {
+func (r *UsageLogRepository) Create(ctx context.Context, l UsageLog, now time.Time) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO openai_usage_logs
+		INSERT INTO ai_usage_logs
 			(model, input_tokens, output_tokens, total_tokens, requested_at, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		l.Model, l.InputTokens, l.OutputTokens, l.TotalTokens, l.RequestedAt.UTC(), now, now,

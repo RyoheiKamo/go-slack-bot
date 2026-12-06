@@ -37,3 +37,47 @@ func TestPrefixesEnv(t *testing.T) {
 		t.Error("expected error for invalid value")
 	}
 }
+
+func TestLoad_Anthropic(t *testing.T) {
+	for _, k := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "ANTHROPIC_EFFORT", "ANTHROPIC_MAX_TOKENS", "ANTHROPIC_TIMEOUT", "ANTHROPIC_REFUSAL_FALLBACK"} {
+		t.Setenv(k, "")
+	}
+
+	if _, err := Load(RequireAnthropic); err == nil {
+		t.Fatal("expected error when ANTHROPIC_API_KEY is empty")
+	}
+
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+	cfg, err := Load(RequireAnthropic)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a := cfg.Anthropic
+	if a.APIKey != "sk-ant-test" || a.BaseURL != "https://api.anthropic.com" || a.Model == "" ||
+		a.Effort != "medium" || a.MaxTokens != 16000 || a.Timeout.Seconds() != 90 || !a.RefusalFallback {
+		t.Errorf("defaults = %+v", a)
+	}
+
+	t.Setenv("ANTHROPIC_EFFORT", "low")
+	t.Setenv("ANTHROPIC_REFUSAL_FALLBACK", "false")
+
+	if cfg, err = Load(RequireAnthropic); err != nil || cfg.Anthropic.Effort != "low" || cfg.Anthropic.RefusalFallback {
+		t.Errorf("cfg = %+v err = %v", cfg.Anthropic, err)
+	}
+
+	for k, v := range map[string]string{
+		"ANTHROPIC_EFFORT":     "extreme",
+		"ANTHROPIC_MAX_TOKENS": "0",
+		"ANTHROPIC_TIMEOUT":    "-1",
+	} {
+		t.Run(k, func(t *testing.T) {
+			t.Setenv(k, v)
+
+			if _, err := Load(RequireAnthropic); err == nil {
+				t.Errorf("%s=%s: expected error", k, v)
+			}
+		})
+	}
+}

@@ -30,8 +30,11 @@ docker compose logs -f app worker scheduler
 | `Duplicate Slack event skipped` | Slack の再送を重複として無視した |
 | `Slack event handling failed` | ジョブの投入などに失敗し、Slack に 500 を返した（Slack が再送する） |
 | `ProcessSlackMessageJob started` | 返信処理を開始した |
-| `OpenAI response generated` | OpenAI から回答を受け取った（トークン数を含む） |
-| `OpenAI API request failed` | OpenAI API がエラーを返した（`error_code` を含む） |
+| `Claude response generated` | Claude から回答を受け取った（モデル・トークン数・かかった時間を含む） |
+| `Claude API request failed` | Claude API がエラーを返した（`status`・`error_type`・`request_id` を含む） |
+| `Claude API connection failed` | Claude API に接続できなかった、または `ANTHROPIC_TIMEOUT` を超えた |
+| `Claude declined to answer` | 安全性の判定で回答を断られた（`category` を含む） |
+| `Claude response reached max_tokens` | 回答が `ANTHROPIC_MAX_TOKENS` に達して途中で切れた |
 | `Conversation processing failed` | 返信処理に失敗し、エラーメッセージをスレッドに返信した |
 | `Slack message sending failed` | Slack への返信が失敗した（`error` に Slack のエラーコード） |
 | `Scheduled job enqueued` | scheduler が定期ジョブを投入した |
@@ -59,8 +62,8 @@ docker compose logs -f app worker scheduler
 ## キューワーカー
 
 - 同時に 10 件まで処理します（`cmd/worker/main.go` の `concurrency`）
-- ジョブは最大 3 回実行し、再試行の間隔は 5 / 15 / 30 秒、1 回の制限時間は 60 秒です（`internal/job/job.go`）
-- 停止時は処理中のジョブが終わるまで最大 90 秒待ちます。`docker-compose.yml` の `stop_grace_period`（100 秒）はこれより長くしてください
+- ジョブは最大 3 回実行し、再試行の間隔は 5 / 15 / 30 秒、1 回の制限時間は 120 秒です（`internal/job/job.go`）
+- 停止時は処理中のジョブが終わるまで最大 130 秒待ちます。`docker-compose.yml` の `stop_grace_period`（140 秒）はこれより長くしてください
 - ワーカーは複数動かせます（`docker compose up -d --scale worker=2`）。同じスレッドの処理は Redis のロックで 1 件ずつになります
 - **Go のコードや `.env` を変えたらコンテナを作り直してください**
 
@@ -107,7 +110,7 @@ asynq --uri=localhost:6380 task delete --queue=default --id=<task_id>
 - Redis の会話履歴は最終更新から 24 時間で消えます。それまでに保存できなかった会話は失われます（履歴が消えた後のジョブは何もせず成功し、繰り返しも止まります）
 - 管理画面で永続化ジョブを「削除」しても、会話が Redis に残っている間は次の定期ジョブでまた投入されます
 
-なお返信処理（`slack:process_message`）は、OpenAI のエラーなど想定内の失敗ではジョブを失敗させず、エラーメッセージをスレッドに返信して終了します。Slack への返信の失敗もログ（`Slack message sending failed`）に残すだけで、ジョブは成功扱いです。archived に残るのは、MySQL や Redis の障害など想定外のエラーです。
+なお返信処理（`slack:process_message`）は、Claude API のエラーなど想定内の失敗ではジョブを失敗させず、エラーメッセージをスレッドに返信して終了します。Slack への返信の失敗もログ（`Slack message sending failed`）に残すだけで、ジョブは成功扱いです。archived に残るのは、MySQL や Redis の障害など想定外のエラーです。
 
 ## スケジューラ
 
@@ -131,13 +134,13 @@ go run ./cmd/listhistory
 go run ./cmd/showhistory <channel> <thread_ts>
 ```
 
-## OpenAI の使用量
+## AI の使用量
 
-リクエストごとのトークン数が `openai_usage_logs` に記録されます。例：日別・モデル別の集計。
+リクエストごとのトークン数が `ai_usage_logs` に記録されます（`input_tokens` にはプロンプトキャッシュの分も含みます。`output_tokens` には思考の分も含みます）。OpenAI を使っていたころの記録（旧 `openai_usage_logs`）もそのまま残っており、`model` で見分けられます。例：日別・モデル別の集計。
 
 ```sql
 SELECT DATE(requested_at) AS day, model, COUNT(*) AS requests, SUM(total_tokens) AS tokens
-FROM openai_usage_logs
+FROM ai_usage_logs
 GROUP BY day, model
 ORDER BY day DESC;
 ```
@@ -156,7 +159,7 @@ docker compose exec mysql mysql -u app -ppassword go_slack_bot
    - 出ていない場合：トンネルが動いているか、Slack の Request URL が合っているか、ボットがチャンネルに招待されているか
    - 401 になっている場合：`SLACK_SIGNING_SECRET` が正しいか。サーバーの時刻が 5 分以上ずれていても拒否されます
 2. **ワーカーが動いているか**：`docker compose ps` で `worker` が `Up` か、`docker compose logs worker` にエラーがないか
-3. **OpenAI でエラーになっていないか**：`OpenAI API request failed` の `error_code` を確認
+3. **Claude でエラーになっていないか**：`Claude API request failed` の `status` と `error_type` を確認（`401` は `ANTHROPIC_API_KEY`、`402` は利用枠、`404` は `ANTHROPIC_MODEL`、`429` / `529` は混雑）
 4. **Slack への返信が失敗していないか**：`Slack message sending failed` が出ていないか（`error` が `invalid_auth` なら `SLACK_BOT_TOKEN`、`missing_scope` ならスコープ、`not_in_channel` ならチャンネルへの招待を確認）
 5. **失敗ジョブに残っていないか**：`asynq task ls --state=archived`
 
@@ -167,7 +170,7 @@ docker compose exec mysql mysql -u app -ppassword go_slack_bot
 ### 起動しない
 
 - `migrate` が失敗していると、ほかの Go コンテナは起動しません。`docker compose logs migrate` を確認してください
-- `required environment variables are not set` が出ている場合は、`.env` の必須項目（`SLACK_*`、`OPENAI_API_KEY`）が空です
+- `required environment variables are not set` が出ている場合は、`.env` の必須項目（`SLACK_*`、`ANTHROPIC_API_KEY`）が空です
 
 ### 直近の会話が MySQL にない
 

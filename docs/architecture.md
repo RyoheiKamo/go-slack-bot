@@ -6,7 +6,7 @@
 
 処理は大きく 2 つの流れに分かれます。
 
-1. **返信の流れ**：Slack からのイベントを受け取り、OpenAI で回答を作ってスレッドに返す（リアルタイム）
+1. **返信の流れ**：Slack からのイベントを受け取り、Claude で回答を作ってスレッドに返す（リアルタイム）
 2. **永続化の流れ**：しばらくやり取りのない会話を Redis から MySQL へ移す（定期実行）
 
 ### 1. 返信の流れ
@@ -17,7 +17,7 @@ sequenceDiagram
     participant A as app（server）
     participant R as Redis
     participant W as worker
-    participant O as OpenAI
+    participant O as Claude
     participant D as MySQL
 
     S->>A: POST /api/slack/events（app_mention）
@@ -45,8 +45,8 @@ sequenceDiagram
 - **対象は `app_mention` のみ**。ボット自身や他のボットの発言（`bot_id` 付き）は無視します。
 - **スレッド単位で会話を区別する**。キーは `channel` と `thread_ts`（スレッド外のメンションならそのメッセージの `ts`）です。
 - **同じスレッドの処理は 1 件ずつ**。Redis のロック（`slack:lock:{channel}:{thread_ts}`）で直列化し、同時に来たメンションで履歴が混ざらないようにしています。ワーカーを複数動かしても効きます。
-- **`/reset`**：メンションを除いた本文が `/reset` のときは、OpenAI を呼ばずにそのスレッドの履歴を消して完了を返信します。
-- **エラー時もユーザーに伝える**。OpenAI の利用枠不足・レート制限・API キー不備などは、利用者向けのメッセージに変換してスレッドに返信します（`UserFacingError`）。メンションだけで本文が空のときも、その旨を返信します。
+- **`/reset`**：メンションを除いた本文が `/reset` のときは、Claude を呼ばずにそのスレッドの履歴を消して完了を返信します。
+- **エラー時もユーザーに伝える**。Claude API の利用枠不足・レート制限・API キー不備や、安全性の判定で回答を断られた場合などは、利用者向けのメッセージに変換してスレッドに返信します（`UserFacingError`）。メンションだけで本文が空のときも、その旨を返信します。
 
 ### 2. 永続化の流れ
 
@@ -74,7 +74,7 @@ sequenceDiagram
 - 同じ会話の永続化ジョブは、キューに残っている間は重ねて投入しません（asynq のタスク ID）。
 - 保存の途中で同じスレッドに新しい発言があった場合は、Redis の履歴を消さずに残し、次回の永続化で改めて保存します。
 - 有効期限切れなどで Redis の履歴がすでに空なら、最終更新時刻の記録だけを消します。
-- 永続化後に同じスレッドでやり取りが再開した場合、OpenAI へ送る文脈は Redis に残っている分（再開後の発言）だけです。
+- 永続化後に同じスレッドでやり取りが再開した場合、Claude へ送る文脈は Redis に残っている分（再開後の発言）だけです。
 
 ## ジョブ
 
@@ -86,11 +86,11 @@ sequenceDiagram
 | `chat_history:persist` | worker（下のジョブ） | 1 会話を MySQL へ保存 |
 | `chat_history:dispatch_inactive` | scheduler（5 分ごと） | 非アクティブな会話を探して `chat_history:persist` を投入 |
 
-- 最大 3 回実行し（`MaxRetry` 2）、再試行までの間隔は 5 / 15 / 30 秒、1 回の制限時間は 60 秒です（`dispatch_inactive` は再試行なし。次の 5 分後に再実行されるため）
+- 最大 3 回実行し（`MaxRetry` 2）、再試行までの間隔は 5 / 15 / 30 秒、1 回の制限時間は 120 秒です（`dispatch_inactive` は再試行なし。次の 5 分後に再実行されるため）
 - 再試行し尽くしたジョブは asynq の **archived** に移ります（Laravel の `failed_jobs` に相当）。管理画面から確認・再実行・削除できます（[operations.md](operations.md#失敗ジョブ)）
 - `chat_history:persist` のタスク ID は会話（チャンネルとスレッド）ごとに決まる UUIDv5 です。同じ会話のジョブが二重に投入されるのを防ぎ、管理画面で UUID として扱えます
 - 同じ ID のジョブが失敗して archived に残っていると新しく投入できないため、`dispatch_inactive` が archived の `chat_history:persist` を見つけたら、失敗から 5 分（`PersistRecoverAfter`）以上経っていれば消して投入し直します。放っておくと、Redis の会話履歴（24 時間で消える）が保存されずに失われるためです（[operations.md](operations.md#会話履歴の永続化ジョブは自動で投入し直される)）
-- 想定内の失敗（OpenAI のエラーなど `UserFacingError`）と Slack への返信の失敗は、ログに残してジョブ自体は成功扱いにします。再試行されるのは、MySQL や Redis の障害など想定外のエラーだけです
+- 想定内の失敗（Claude API のエラーなど `UserFacingError`）と Slack への返信の失敗は、ログに残してジョブ自体は成功扱いにします。再試行されるのは、MySQL や Redis の障害など想定外のエラーだけです
 
 ## Redis のデータ構造
 
@@ -99,21 +99,30 @@ sequenceDiagram
 | `slack:chat:{channel}:{thread_ts}` | List | 会話履歴。各要素は `{"id", "role", "content", "created_at", "slack_user_id"}` の JSON | 最終更新から 24 時間 |
 | `slack:chat:updated` | Sorted Set | 会話ごとの最終更新時刻（score は UNIX 時刻）。永続化対象の検索に使う | なし |
 | `slack:event:{event_id}` | String | 処理済みイベントの印（重複排除） | 10 分 |
-| `slack:lock:{channel}:{thread_ts}` | String | スレッドのロック（返信処理中だけ存在） | 90 秒 |
+| `slack:lock:{channel}:{thread_ts}` | String | スレッドのロック（返信処理中だけ存在） | 150 秒 |
 | `admin:session:{ID}` | String | 管理画面のセッション（CSRF トークンとログイン中のユーザー ID の JSON） | 最後のアクセスから 120 分 |
 | `admin:login-attempts:{email}\|{IP}` | String | ログインの試行回数 | 最初の試行から 1 分 |
 | `asynq:*` | いろいろ | asynq のキュー・スケジューラの状態 | — |
 
 会話履歴は 1 スレッドあたり最新 20 件まで保持します（`internal/service/chat_history_service.go` の定数）。
 
-## OpenAI へ送る履歴の上限
+## Claude の呼び出し
 
-`LimitHistory`（`internal/service/history_limiter.go`）が、新しいメッセージから順にトークン数を見積もり、`internal/config/openai.go` の `MaxHistoryTokens`（4000）を超えない範囲だけを送ります。
+`ClaudeService`（`internal/service/claude_service.go`）が、Anthropic の公式 Go SDK（`github.com/anthropics/anthropic-sdk-go/v2`）で Messages API を呼びます。
+
+- システムプロンプトは `internal/config/assistant.go` の `AssistantInstructions` です
+- モデルは `ANTHROPIC_MODEL`、考える深さは `ANTHROPIC_EFFORT`（`output_config.effort`）、回答の最大トークン数は `ANTHROPIC_MAX_TOKENS` で決めます。思考（thinking）の中身は Slack には返しません
+- 履歴は role が `user` / `assistant` のものだけを送ります。同じ role が続くときは 1 つのメッセージにまとめ、先頭と末尾は `user` にそろえます
+- 接続エラー・429・5xx・529（混雑）のときは SDK が 2 回まで再試行します。再試行を含めた全体の時間の上限は `ANTHROPIC_TIMEOUT`（既定 90 秒）です
+- 安全性の判定で回答を断られたとき（`stop_reason` が `refusal`）は、API 側で別のモデルに切り替えて回答させます（`ANTHROPIC_REFUSAL_FALLBACK`。ベータ機能のサーバー側フォールバック）。それでも断られたときは、その旨をスレッドに返信します
+- 回答が `ANTHROPIC_MAX_TOKENS` に達して途中で切れたときは、途中までの回答に「途中で終了しました」と添えて返信します
+
+### 送る履歴の上限
+
+`LimitHistory`（`internal/service/history_limiter.go`）が、新しいメッセージから順にトークン数を見積もり、`internal/config/assistant.go` の `MaxHistoryTokens`（4000）を超えない範囲だけを送ります。
 
 - トークン数は「文字数 ÷ 3」で概算しています（正確なトークナイザーは使っていません）
 - 最新のメッセージは上限を超えても必ず含めます
-- システムプロンプトは `internal/config/openai.go` の `OpenAIInstructions` です
-- OpenAI API は接続エラー・429・5xx のとき 1 回だけ再試行します
 
 ## データベース
 
@@ -151,7 +160,7 @@ erDiagram
         timestamp first_used_at
         timestamp last_used_at
     }
-    openai_usage_logs {
+    ai_usage_logs {
         bigint id PK
         string model
         int input_tokens
@@ -182,11 +191,11 @@ erDiagram
 | `SlackSignatureService` | `internal/service` | `X-Slack-Signature` の検証（前後 5 分を超えるリクエストは拒否） |
 | `SlackEventService` | `internal/service` | イベントの選別、重複排除、返信ジョブの投入 |
 | `SlackEventDeduplicationService` | `internal/service` | `event_id` による重複排除（Redis） |
-| `ConversationService` | `internal/service` | 返信処理の本体（履歴の追加・取得、OpenAI 呼び出し、返信） |
+| `ConversationService` | `internal/service` | 返信処理の本体（履歴の追加・取得、Claude の呼び出し、返信） |
 | `ThreadLocker` | `internal/service` | スレッドごとのロック（Redis） |
 | `ChatHistoryService` | `internal/service` | Redis 上の会話履歴の読み書き |
-| `LimitHistory` | `internal/service` | OpenAI へ送る履歴のトークン上限による切り詰め |
-| `OpenAIService` | `internal/service` | OpenAI Responses API の呼び出し、エラーの変換、使用量の記録 |
+| `LimitHistory` | `internal/service` | Claude へ送る履歴のトークン上限による切り詰め |
+| `ClaudeService` | `internal/service` | Claude（Messages API）の呼び出し、エラーの変換、使用量の記録 |
 | `SlackMessageService` | `internal/service` | `chat.postMessage` による返信 |
 | `ChatHistoryPersistenceDispatcher` | `internal/service` | 非アクティブな会話を探して永続化ジョブを投入 |
 | `ConversationPersistenceService` | `internal/service` | Redis の会話履歴を MySQL へ保存して Redis から削除 |
