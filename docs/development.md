@@ -38,7 +38,7 @@ Laravel 版との対応は次のとおりです。
 | `database/migrations` | `internal/database/migrations` |
 | `app/Http/Controllers/Admin/*`、`app/Http/Resources/Admin/*` | `internal/admin` |
 | `app/Console/Commands/CreateAdminUser` | `cmd/admin` |
-| `admin/` | `admin/`（同じコード。`vite.config.ts` のプロキシ先だけ 8081 に変更） |
+| `admin/` | `admin/`（処理は同じ。`vite.config.ts` のプロキシ先を 8081 に変え、Laravel 前提のコメント・テストデータを Go 版に合わせた） |
 | `config/openai.php` | `internal/config/openai.go` |
 | `php artisan queue:work` / `schedule:work` / `migrate` | `cmd/worker` / `cmd/scheduler` / `cmd/migrate` |
 

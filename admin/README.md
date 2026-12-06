@@ -2,7 +2,9 @@
 
 go-slack-bot の管理画面です。React 19 + TypeScript + Vite で作られており、Go で実装した管理 API（`/api/admin/*`、`internal/admin`）を使います。
 
-画面のコードは [ai-slack-bot](https://github.com/RyoheiKamo/ai-slack-bot) の `admin/` と同じものです（違いは開発サーバーのプロキシ先だけ）。管理 API は Laravel Sanctum の SPA 認証と同じ手順・同じレスポンスの形にしているため、React 側は変更せずに動きます。
+画面は [ai-slack-bot](https://github.com/RyoheiKamo/ai-slack-bot) の `admin/` をもとにしています。管理 API は同じパス・同じレスポンスの形にしているため、画面の処理はそのまま使っています（変えたのは開発サーバーのプロキシ先と、コメント・テストデータの文言だけ）。
+
+認証は Cookie セッションです。`GET /sanctum/csrf-cookie` でセッション Cookie と `XSRF-TOKEN` Cookie を受け取り、状態を変えるリクエストでは `XSRF-TOKEN` の値を `X-XSRF-TOKEN` ヘッダーに入れて送ります（`/sanctum/csrf-cookie` は元の画面との互換のためのパス名です）。
 
 ## 画面
 

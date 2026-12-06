@@ -1,7 +1,7 @@
 /**
  * 管理APIへのリクエストを共通化するfetchラッパー。
  *
- * - Laravel SanctumのSPA認証(Cookieセッション)を前提とする
+ * - 管理API(Go)のCookieセッション認証を前提とする(GET /sanctum/csrf-cookieでCookieを受け取ってからログインする)
  * - 状態を変更するリクエストにはXSRF-TOKEN CookieをX-XSRF-TOKENヘッダーとして付与する
  * - 401を受け取ったら登録済みのハンドラーへ通知し、UnauthorizedErrorを投げる
  */

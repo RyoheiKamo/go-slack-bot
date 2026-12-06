@@ -14,13 +14,13 @@ const detail = {
   uuid,
   connection: "redis",
   queue: "default",
-  job_name: "App\\Jobs\\ProcessSlackMessageJob",
-  exception_summary: "RuntimeException: 接続失敗",
+  job_name: "ProcessSlackMessageJob",
+  exception_summary: "process message: 接続失敗",
   failed_at: "2026-12-01T10:00:00+09:00",
   attempts: 3,
   max_tries: 3,
-  exception: "RuntimeException: 接続失敗\nStack trace:\n#0 {main}",
-  payload: '{\n    "displayName": "App\\\\Jobs\\\\ProcessSlackMessageJob"\n}',
+  exception: "process message: 接続失敗\ndial tcp 127.0.0.1:6379: connect: connection refused",
+  payload: '{\n    "displayName": "ProcessSlackMessageJob",\n    "job": "slack:process_message"\n}',
 };
 
 const emptyList = () =>
@@ -53,10 +53,10 @@ describe("FailedJobDetailPage", () => {
     renderPage();
 
     expect(
-      await screen.findByText("App\\Jobs\\ProcessSlackMessageJob"),
+      await screen.findByText("ProcessSlackMessageJob"),
     ).toBeInTheDocument();
     expect(screen.getByText("3 / 3")).toBeInTheDocument();
-    expect(screen.getByText(/Stack trace:/)).toBeInTheDocument();
+    expect(screen.getByText(/connection refused/)).toBeInTheDocument();
     expect(screen.getByText(/"displayName"/)).toBeInTheDocument();
   });
 

@@ -10,6 +10,7 @@ export default defineConfig({
         target: "http://localhost:8081",
         changeOrigin: true,
       },
+      // CSRF Cookie の発行（GET /sanctum/csrf-cookie）
       "/sanctum": {
         target: "http://localhost:8081",
         changeOrigin: true,

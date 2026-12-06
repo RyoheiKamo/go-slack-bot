@@ -10,8 +10,8 @@ const failedJob = {
   uuid: "9b2f6c1e-0000-4000-8000-000000000001",
   connection: "redis",
   queue: "default",
-  job_name: "App\\Jobs\\ProcessSlackMessageJob",
-  exception_summary: "RuntimeException: OpenAI APIへの接続に失敗しました。",
+  job_name: "ProcessSlackMessageJob",
+  exception_summary: "persist chat history: MySQLへの接続に失敗しました。",
   failed_at: "2026-12-01T10:00:00+09:00",
 };
 
@@ -43,7 +43,7 @@ describe("FailedJobListPage", () => {
       "/admin/failed-jobs/9b2f6c1e-0000-4000-8000-000000000001",
     );
     expect(
-      screen.getByText("RuntimeException: OpenAI APIへの接続に失敗しました。"),
+      screen.getByText("persist chat history: MySQLへの接続に失敗しました。"),
     ).toBeInTheDocument();
     expect(screen.getByText("default")).toBeInTheDocument();
   });

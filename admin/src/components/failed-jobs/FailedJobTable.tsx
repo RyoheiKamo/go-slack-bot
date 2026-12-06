@@ -6,7 +6,10 @@ type Props = {
   failedJobs: FailedJob[];
 };
 
-/** App\Jobs\ProcessSlackMessageJob → ProcessSlackMessageJob */
+/**
+ * ジョブ名を表示用に整える。管理APIは ProcessSlackMessageJob などの名前を返すのでそのまま表示し、
+ * 区切り(\)付きの名前が来た場合だけ末尾を表示する。
+ */
 function shortJobName(jobName: string): string {
   return jobName.split("\\").pop() || jobName;
 }

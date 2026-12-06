@@ -17,7 +17,7 @@ describe("ConversationDetailPage", () => {
             channel: "C12345678",
             thread_ts: "1757390000.123456",
             message_count: 2,
-            latest_message: "Laravelについて説明します。",
+            latest_message: "Goについて説明します。",
             started_at: "2026-09-10T01:00:00Z",
             created_at: "2026-09-10T01:00:00Z",
             updated_at: "2026-09-10T01:05:00Z",
@@ -26,14 +26,14 @@ describe("ConversationDetailPage", () => {
                 id: 1,
                 message_id: "11111111-1111-1111-1111-111111111111",
                 role: "user",
-                content: "Laravelについて教えて",
+                content: "Goについて教えて",
                 message_created_at: "2026-09-10T01:00:00Z",
               },
               {
                 id: 2,
                 message_id: "22222222-2222-2222-2222-222222222222",
                 role: "assistant",
-                content: "Laravelについて説明します。",
+                content: "Goについて説明します。",
                 message_created_at: "2026-09-10T01:00:10Z",
               },
             ],
@@ -65,9 +65,9 @@ describe("ConversationDetailPage", () => {
 
     expect(screen.getByText("2")).toBeInTheDocument();
 
-    expect(screen.getByText("Laravelについて教えて")).toBeInTheDocument();
+    expect(screen.getByText("Goについて教えて")).toBeInTheDocument();
 
-    expect(screen.getAllByText("Laravelについて説明します。")).toHaveLength(2);
+    expect(screen.getAllByText("Goについて説明します。")).toHaveLength(2);
 
     expect(screen.getByText("user")).toBeInTheDocument();
 

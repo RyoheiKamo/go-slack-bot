@@ -16,7 +16,7 @@ Slack でメンションされると、スレッドの会話履歴をふまえ�
 | 領域 | 使用技術 |
 |---|---|
 | バックエンド | Go 1.27（標準の `net/http`・`log/slog`） |
-| 管理画面 | React 19 + TypeScript + Vite（`admin/`。Laravel 版と同じコード） |
+| 管理画面 | React 19 + TypeScript + Vite（`admin/`。Laravel 版の画面をもとにしている） |
 | ジョブキュー | [asynq](https://github.com/hibiken/asynq)（Redis ベース。再試行・失敗ジョブの保持・定期実行） |
 | データストア | MySQL 8.4（永続データ）/ Redis 7（キュー・会話履歴・重複排除） |
 | 外部 API | Slack Events API・Web API（`chat.postMessage`）/ OpenAI Responses API |

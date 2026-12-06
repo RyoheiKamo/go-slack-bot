@@ -2,7 +2,7 @@
 
 管理画面（`admin/`）が使う API です（実装は `internal/admin`）。ベース URL は `http://localhost:8081/api/admin` です（管理画面の開発サーバーからは Vite のプロキシ経由で `/api/admin`）。
 
-[ai-slack-bot](https://github.com/RyoheiKamo/ai-slack-bot)（Laravel 版）の管理 API と同じパス・同じレスポンスの形にしているため、React の管理画面は変更せずに使えます。Laravel 版との違いは [Laravel 版との違い](#laravel-版との違い) にまとめています。
+[ai-slack-bot](https://github.com/RyoheiKamo/ai-slack-bot)（Laravel 版）の管理 API と同じパス・同じレスポンスの形にしているため、React の管理画面は処理を変えずに使えます（変えたのはプロキシ先と、コメント・テストデータの文言だけ）。Laravel 版との違いは [Laravel 版との違い](#laravel-版との違い) にまとめています。
 
 ## 認証
 
