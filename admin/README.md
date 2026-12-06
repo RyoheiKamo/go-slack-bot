@@ -32,7 +32,7 @@ npm install
 npm run dev
 ```
 
-http://localhost:5173/admin を開きます。ログインユーザーは次のコマンドで作ります（パスワードを 2 回入力します）。
+http://localhost:5173/admin/ を開きます。ログインユーザーは次のコマンドで作ります（パスワードを 2 回入力します）。
 
 ```bash
 docker compose exec app /usr/local/bin/admin create-user admin@example.com
@@ -40,12 +40,18 @@ docker compose exec app /usr/local/bin/admin create-user admin@example.com
 
 開発サーバーは `/api` と `/sanctum` を `localhost:8081` へプロキシします（`vite.config.ts`）。ブラウザからは同じオリジンに見えるため、Cookie による認証がそのまま使えます。
 
+## 本番
+
+本番では Go サーバーが `/admin/` で配信します（`internal/admin/static.go`）。Docker イメージのビルド時に `npm run build` を実行して同梱するので、別のサーバーは不要です。`vite.config.ts` の `base: "/admin/"` は、この配信パスに合わせたものです。
+
+Docker を使わずに Go サーバーから配信する場合は、`npm run build` のあと、環境変数 `ADMIN_STATIC_DIR` に `dist/` の場所を指定して `go run ./cmd/server` を起動します。公開の手順は [docs/deployment.md](../docs/deployment.md) を参照してください。
+
 ## スクリプト
 
 | コマンド | 内容 |
 |---|---|
 | `npm run dev` | 開発サーバー |
-| `npm run build` | 型チェックと本番ビルド（`dist/`） |
+| `npm run build` | 型チェックと本番ビルド（`dist/`。`/admin/` で配信する前提でビルドする） |
 | `npm run lint` | oxlint（CI では `-- --deny-warnings` で警告もエラー扱い） |
 | `npm test` / `npx vitest run` | テスト（前者はウォッチモード） |
 

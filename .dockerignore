@@ -1,5 +1,6 @@
 .git
 .env
-admin/
 bin/
 tmp/
+admin/node_modules/
+admin/dist/

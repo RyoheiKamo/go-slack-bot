@@ -82,20 +82,22 @@ docker compose up -d --build
 docker compose exec app /usr/local/bin/admin create-user admin@example.com
 ```
 
-管理画面の開発サーバーを起動し、http://localhost:5173/admin を開きます（前提：Node.js 24）。
+http://localhost:8081/admin/ を開いてログインします。管理画面は Docker イメージのビルド時に一緒にビルドされ、`app` が配信します。
+
+画面を開発するときは、Vite の開発サーバーを使うと変更がすぐ反映されます（前提：Node.js 24。http://localhost:5173/admin/ を開く）。
 
 ```bash
 cd admin && npm install && npm run dev
 ```
 
-詳しくは [admin/README.md](admin/README.md)、API の仕様は [docs/admin-api.md](docs/admin-api.md) を参照してください。
+詳しくは [admin/README.md](admin/README.md)、API の仕様は [docs/admin-api.md](docs/admin-api.md)、インターネットに公開する手順は [docs/deployment.md](docs/deployment.md) を参照してください。
 
 ## コンテナ構成
 
 | サービス | 役割 | コマンド |
 |---|---|---|
 | `migrate` | マイグレーションを適用して終了する | `migrate` |
-| `app` | HTTP サーバー（Slack のイベントを受け付けてジョブを投入する。管理 API も提供する） | `server` |
+| `app` | HTTP サーバー（Slack のイベントを受け付けてジョブを投入する。管理画面と管理 API も提供する） | `server` |
 | `worker` | キューワーカー（Slack メッセージ処理・会話履歴の永続化） | `worker` |
 | `scheduler` | 定期処理（5 分ごとに非アクティブな会話の永続化ジョブを投入） | `scheduler` |
 | `mysql` / `redis` | データベース / キュー・会話履歴 | — |
@@ -112,6 +114,7 @@ cd admin && npm install && npm run dev
 | ドキュメント | 内容 |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | 処理の流れ、Redis のデータ構造、DB テーブル、主要な型 |
+| [docs/deployment.md](docs/deployment.md) | 本番公開（HTTPS、リバースプロキシ、管理画面の配信、チェックリスト） |
 | [docs/admin-api.md](docs/admin-api.md) | 管理 API の仕様（認証、エンドポイント、Laravel 版との違い） |
 | [admin/README.md](admin/README.md) | 管理画面（React）の起動とディレクトリ構成 |
 | [docs/slack-app-setup.md](docs/slack-app-setup.md) | Slack アプリの作成とローカル環境への接続 |

@@ -129,3 +129,9 @@ jobs:
 
       - name: Build image
         run: docker build -f docker/app/Dockerfile -t go-slack-bot:ci .
+
+      - name: Admin UI is bundled in the image
+        run: |
+          id=$(docker create go-slack-bot:ci)
+          docker cp "$id:/usr/local/share/go-slack-bot/admin/index.html" - | tar -xO | grep -q '/admin/assets/'
+          docker rm "$id"
