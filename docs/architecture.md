@@ -195,4 +195,5 @@ erDiagram
 | `admin.Handler` | `internal/admin` | 管理 API（認証、一覧・詳細、失敗ジョブの操作）。仕様は [admin-api.md](admin-api.md) |
 | `SessionStore` / `LoginLimiter` | `internal/admin` | 管理画面のセッションとログイン試行回数の制限（Redis） |
 | `AsynqFailedJobStore` | `internal/admin` | asynq の archived タスクを失敗ジョブとして扱う |
+| `StaticHandler` | `internal/admin` | 管理画面のビルド結果を `/admin/` で配信する（[deployment.md](deployment.md#管理画面の配信)） |
 | `AdminQueryRepository` / `UserRepository` | `internal/repository` | 管理画面の一覧・詳細の読み込み / ログインユーザー |

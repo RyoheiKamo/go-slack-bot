@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -170,7 +171,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 同じメールアドレスと IP の組み合わせで 1 分 5 回まで（成功・失敗を問わず数える）
-	allowed, retryAfter, err := h.limiter.Hit(r.Context(), strings.ToLower(req.Email)+"|"+clientIP(r))
+	allowed, retryAfter, err := h.limiter.Hit(r.Context(), strings.ToLower(req.Email)+"|"+h.clientIP(r))
 	if err != nil {
 		writeServerError(w, r, err)
 
@@ -205,7 +206,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if user == nil {
-		slog.Warn("Admin login failed", "email", req.Email, "ip", clientIP(r))
+		slog.Warn("Admin login failed", "email", req.Email, "ip", h.clientIP(r))
 		writeValidationErrors(w, map[string][]string{"email": {invalidCredentialsMessage}})
 
 		return
@@ -312,14 +313,60 @@ func normalizeBcrypt(hash string) []byte {
 	return []byte(hash)
 }
 
-// clientIP はリクエスト元の IP を返す（プロキシのヘッダーは信用しない）。
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+// clientIP はリクエスト元の IP を返す。
+//
+// 直接の接続元が信頼するプロキシ（TRUSTED_PROXIES）のときだけ X-Forwarded-For を読み、
+// 右から見て最初の「信頼するプロキシではない」IP を使う。それ以外は X-Forwarded-For を信用しない
+// （利用者が自由に書き換えられるため）。
+func (h *Handler) clientIP(r *http.Request) string {
+	remote := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(remote); err == nil {
+		remote = host
 	}
 
-	return host
+	if !h.isTrustedProxy(remote) {
+		return remote
+	}
+
+	var hops []string
+	for _, v := range r.Header.Values("X-Forwarded-For") {
+		for _, hop := range strings.Split(v, ",") {
+			if hop = strings.TrimSpace(hop); hop != "" {
+				hops = append(hops, hop)
+			}
+		}
+	}
+
+	for i := len(hops) - 1; i >= 0; i-- {
+		addr, err := netip.ParseAddr(hops[i])
+		if err != nil {
+			// 形式が正しくない値より左は信用できない
+			return remote
+		}
+
+		if !h.isTrustedProxy(addr.String()) {
+			return addr.Unmap().String()
+		}
+	}
+
+	return remote
+}
+
+func (h *Handler) isTrustedProxy(ip string) bool {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+
+	addr = addr.Unmap()
+
+	for _, p := range h.trustedProxies {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (h *Handler) setSessionCookies(w http.ResponseWriter, sess *Session) {

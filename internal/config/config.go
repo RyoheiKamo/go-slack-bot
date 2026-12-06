@@ -4,8 +4,10 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -43,6 +45,10 @@ type AdminConfig struct {
 	SessionLifetime time.Duration
 	// CookieSecure は Cookie に Secure 属性を付けるか（HTTPS で公開するときは true）。
 	CookieSecure bool
+	// StaticDir は管理画面のビルド結果（admin/dist）の場所。空なら管理画面を配信しない。
+	StaticDir string
+	// TrustedProxies は X-Forwarded-For を信用するリバースプロキシの IP / CIDR。
+	TrustedProxies []netip.Prefix
 }
 
 // DBConfig は MySQL への接続設定。
@@ -109,6 +115,11 @@ func Load(required Requirement) (*Config, error) {
 		return nil, err
 	}
 
+	trustedProxies, err := prefixesEnv("TRUSTED_PROXIES")
+	if err != nil {
+		return nil, err
+	}
+
 	cfg := &Config{
 		SlackBotToken:      os.Getenv("SLACK_BOT_TOKEN"),
 		SlackSigningSecret: os.Getenv("SLACK_SIGNING_SECRET"),
@@ -131,6 +142,8 @@ func Load(required Requirement) (*Config, error) {
 		Admin: AdminConfig{
 			SessionLifetime: time.Duration(sessionMinutes) * time.Minute,
 			CookieSecure:    cookieSecure,
+			StaticDir:       os.Getenv("ADMIN_STATIC_DIR"),
+			TrustedProxies:  trustedProxies,
 		},
 	}
 
@@ -187,6 +200,39 @@ func boolEnv(key string, fallback bool) (bool, error) {
 	}
 
 	return b, nil
+}
+
+// prefixesEnv はカンマ区切りの IP / CIDR（例 "10.0.0.0/8,127.0.0.1"）を読む。
+func prefixesEnv(key string) ([]netip.Prefix, error) {
+	var prefixes []netip.Prefix
+
+	for _, v := range strings.Split(os.Getenv(key), ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+
+		if !strings.Contains(v, "/") {
+			addr, err := netip.ParseAddr(v)
+			if err != nil {
+				return nil, fmt.Errorf("invalid %s: %w", key, err)
+			}
+
+			addr = addr.Unmap()
+			prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+
+			continue
+		}
+
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s: %w", key, err)
+		}
+
+		prefixes = append(prefixes, p.Masked())
+	}
+
+	return prefixes, nil
 }
 
 func durationSeconds(key string, fallback int) (time.Duration, error) {

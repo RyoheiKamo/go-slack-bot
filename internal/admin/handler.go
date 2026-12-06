@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
 	"strconv"
 
 	"github.com/RyoheiKamo/go-slack-bot/internal/repository"
@@ -25,12 +26,13 @@ type QueryStore interface {
 
 // Handler は管理 API の HTTP ハンドラ。
 type Handler struct {
-	users         UserStore
-	queries       QueryStore
-	failedJobs    FailedJobStore
-	sessions      *SessionStore
-	limiter       *LoginLimiter
-	secureCookies bool
+	users          UserStore
+	queries        QueryStore
+	failedJobs     FailedJobStore
+	sessions       *SessionStore
+	limiter        *LoginLimiter
+	secureCookies  bool
+	trustedProxies []netip.Prefix
 }
 
 // Options は Handler の設定。
@@ -42,16 +44,19 @@ type Options struct {
 	Limiter    *LoginLimiter
 	// SecureCookies は Cookie に Secure 属性を付けるか（HTTPS で公開するときは true）。
 	SecureCookies bool
+	// TrustedProxies は X-Forwarded-For を信用するプロキシ（リバースプロキシの後ろで動かすとき）。
+	TrustedProxies []netip.Prefix
 }
 
 func NewHandler(o Options) *Handler {
 	return &Handler{
-		users:         o.Users,
-		queries:       o.Queries,
-		failedJobs:    o.FailedJobs,
-		sessions:      o.Sessions,
-		limiter:       o.Limiter,
-		secureCookies: o.SecureCookies,
+		users:          o.Users,
+		queries:        o.Queries,
+		failedJobs:     o.FailedJobs,
+		sessions:       o.Sessions,
+		limiter:        o.Limiter,
+		secureCookies:  o.SecureCookies,
+		trustedProxies: o.TrustedProxies,
 	}
 }
 

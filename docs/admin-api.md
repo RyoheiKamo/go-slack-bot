@@ -18,7 +18,8 @@ Laravel Sanctum の **SPA 認証（Cookie セッション）** と同じ手順�
 - セッションは Redis（`admin:session:{ID}`）に保存し、最後のアクセスから `ADMIN_SESSION_LIFETIME` 分（既定 120 分）で切れます
 - ログインに成功するとセッション ID と CSRF トークンを作り直します（セッション固定攻撃の対策）
 - ログインは、同じメールアドレス（大文字小文字は区別しない）と IP の組み合わせで 1 分 5 回までです（超えると `429` と `Retry-After` ヘッダー）
-- Cookie は `HttpOnly`（セッション）・`SameSite=Lax` です。HTTPS で公開するときは `ADMIN_COOKIE_SECURE=true` にして `Secure` 属性を付けてください
+- Cookie は `HttpOnly`（セッション）・`SameSite=Lax` です。HTTPS で公開するときは `ADMIN_COOKIE_SECURE=true` にして `Secure` 属性を付けてください（[deployment.md](deployment.md)）
+- ログイン試行の制限に使う IP は接続元です。リバースプロキシの後ろでは `TRUSTED_PROXIES` に指定したプロキシからの `X-Forwarded-For` を使います
 - 管理画面は API と同じオリジン（Vite のプロキシ、または同じドメインのリバースプロキシ）から使う前提です。CORS には対応していません
 - 管理ユーザーは次のコマンドで作ります。`users` テーブルのユーザーは全員が管理者扱いです
 

@@ -4,6 +4,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react()],
 
+  // 本番では Go サーバーが /admin/ で配信する（internal/admin/static.go）
+  base: "/admin/",
+
   server: {
     proxy: {
       "/api": {

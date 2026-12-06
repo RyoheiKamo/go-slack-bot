@@ -60,13 +60,28 @@ func run() error {
 	defer db.Close()
 
 	adminHandler := admin.NewHandler(admin.Options{
-		Users:         repository.NewUserRepository(db),
-		Queries:       repository.NewAdminQueryRepository(db),
-		FailedJobs:    admin.NewAsynqFailedJobStore(inspector),
-		Sessions:      admin.NewSessionStore(redisClient, cfg.Admin.SessionLifetime),
-		Limiter:       admin.NewLoginLimiter(redisClient, 5, time.Minute),
-		SecureCookies: cfg.Admin.CookieSecure,
+		Users:          repository.NewUserRepository(db),
+		Queries:        repository.NewAdminQueryRepository(db),
+		FailedJobs:     admin.NewAsynqFailedJobStore(inspector),
+		Sessions:       admin.NewSessionStore(redisClient, cfg.Admin.SessionLifetime),
+		Limiter:        admin.NewLoginLimiter(redisClient, 5, time.Minute),
+		SecureCookies:  cfg.Admin.CookieSecure,
+		TrustedProxies: cfg.Admin.TrustedProxies,
 	})
+
+	routes := []func(*http.ServeMux){adminHandler.Register}
+
+	// 管理画面（ビルド済みの React アプリ）を /admin/ で配信する
+	if cfg.Admin.StaticDir != "" {
+		static, err := admin.NewStaticHandler(cfg.Admin.StaticDir)
+		if err != nil {
+			return err
+		}
+
+		routes = append(routes, static.Register)
+
+		slog.Info("serving admin UI", "dir", cfg.Admin.StaticDir, "path", "/admin/")
+	}
 
 	eventService := service.NewSlackEventService(
 		service.NewSlackEventDeduplicationService(redisClient),
@@ -80,7 +95,7 @@ func run() error {
 				service.NewSlackSignatureService(cfg.SlackSigningSecret),
 				eventService,
 			),
-			adminHandler.Register,
+			routes...,
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

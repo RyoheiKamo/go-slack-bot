@@ -13,7 +13,7 @@
 │   ├── listhistory/     Redis の会話履歴の一覧（開発・調査用）
 │   └── showhistory/     Redis の会話履歴の表示（開発・調査用）
 ├── internal/
-│   ├── admin/           管理 API（認証・一覧・失敗ジョブ）
+│   ├── admin/           管理 API（認証・一覧・失敗ジョブ）と管理画面の配信
 │   ├── config/          環境変数の読み込み、システムプロンプト、履歴のトークン上限
 │   ├── database/        MySQL の接続、マイグレーション（migrations/*.sql）
 │   ├── handler/         HTTP のエンドポイント（Slack イベント）
@@ -38,7 +38,7 @@ Laravel 版との対応は次のとおりです。
 | `database/migrations` | `internal/database/migrations` |
 | `app/Http/Controllers/Admin/*`、`app/Http/Resources/Admin/*` | `internal/admin` |
 | `app/Console/Commands/CreateAdminUser` | `cmd/admin` |
-| `admin/` | `admin/`（処理は同じ。`vite.config.ts` のプロキシ先を 8081 に変え、Laravel 前提のコメント・テストデータを Go 版に合わせた） |
+| `admin/` | `admin/`（処理は同じ。`vite.config.ts` のプロキシ先を 8081 に、`base` を `/admin/` にし、Laravel 前提のコメント・テストデータを Go 版に合わせた） |
 | `config/openai.php` | `internal/config/openai.go` |
 | `php artisan queue:work` / `schedule:work` / `migrate` | `cmd/worker` / `cmd/scheduler` / `cmd/migrate` |
 
@@ -117,7 +117,7 @@ CI と同じチェックをローカルで実行できます。
 | `quality` | `go mod tidy` の差分確認、gofmt、`go vet` |
 | `test` | MySQL を立てて `go test -race ./...`（結合テストを含む） |
 | `admin` | 管理画面の oxlint（警告もエラー扱い）、Vitest、型チェックとビルド |
-| `docker` | Docker イメージのビルド |
+| `docker` | Docker イメージのビルド（管理画面が同梱されていることも確認） |
 
 同じブランチに新しい push があると、古い実行はキャンセルされます。
 
