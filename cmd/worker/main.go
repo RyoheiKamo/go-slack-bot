@@ -54,6 +54,10 @@ func run() error {
 	queueClient := asynq.NewClient(cfg.AsynqRedis())
 	defer queueClient.Close()
 
+	// 失敗した永続化ジョブを調べて投入し直すために使う
+	inspector := asynq.NewInspector(cfg.AsynqRedis())
+	defer inspector.Close()
+
 	chatHistory := service.NewChatHistoryService(redisClient)
 
 	handlers := &job.Handlers{
@@ -79,7 +83,7 @@ func run() error {
 		),
 		Dispatcher: service.NewChatHistoryPersistenceDispatcher(
 			chatHistory,
-			job.NewDispatcher(queueClient),
+			job.NewDispatcher(queueClient, inspector),
 		),
 	}
 

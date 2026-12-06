@@ -98,6 +98,15 @@ asynq --uri=localhost:6380 task delete --queue=default --id=<task_id>
 
 **再実行の前に原因を取り除いてください。**
 
+### 会話履歴の永続化ジョブは自動で投入し直される
+
+`chat_history:persist`（`PersistChatHistoryJob`）が失敗して archived に残っていても、定期ジョブ（5 分ごと）がその会話を見つけたときに、**失敗してから 5 分以上経っていれば archived のジョブを消して投入し直します**（再試行の回数もリセットされます）。ログには `PersistChatHistoryJob re-dispatched after failure` が `last_error` 付きで出ます。
+
+- MySQL の一時的な障害などは、復旧すれば手を出さなくても保存されます
+- 原因が残っている間は、5 分おきに失敗と投入し直しを繰り返します。`re-dispatched after failure` が続くときは `last_error` を見て原因を取り除いてください
+- Redis の会話履歴は最終更新から 24 時間で消えます。それまでに保存できなかった会話は失われます（履歴が消えた後のジョブは何もせず成功し、繰り返しも止まります）
+- 管理画面で永続化ジョブを「削除」しても、会話が Redis に残っている間は次の定期ジョブでまた投入されます
+
 なお返信処理（`slack:process_message`）は、OpenAI のエラーなど想定内の失敗ではジョブを失敗させず、エラーメッセージをスレッドに返信して終了します。Slack への返信の失敗もログ（`Slack message sending failed`）に残すだけで、ジョブは成功扱いです。archived に残るのは、MySQL や Redis の障害など想定外のエラーです。
 
 ## スケジューラ

@@ -89,6 +89,7 @@ sequenceDiagram
 - 最大 3 回実行し（`MaxRetry` 2）、再試行までの間隔は 5 / 15 / 30 秒、1 回の制限時間は 60 秒です（`dispatch_inactive` は再試行なし。次の 5 分後に再実行されるため）
 - 再試行し尽くしたジョブは asynq の **archived** に移ります（Laravel の `failed_jobs` に相当）。管理画面から確認・再実行・削除できます（[operations.md](operations.md#失敗ジョブ)）
 - `chat_history:persist` のタスク ID は会話（チャンネルとスレッド）ごとに決まる UUIDv5 です。同じ会話のジョブが二重に投入されるのを防ぎ、管理画面で UUID として扱えます
+- 同じ ID のジョブが失敗して archived に残っていると新しく投入できないため、`dispatch_inactive` が archived の `chat_history:persist` を見つけたら、失敗から 5 分（`PersistRecoverAfter`）以上経っていれば消して投入し直します。放っておくと、Redis の会話履歴（24 時間で消える）が保存されずに失われるためです（[operations.md](operations.md#会話履歴の永続化ジョブは自動で投入し直される)）
 - 想定内の失敗（OpenAI のエラーなど `UserFacingError`）と Slack への返信の失敗は、ログに残してジョブ自体は成功扱いにします。再試行されるのは、MySQL や Redis の障害など想定外のエラーだけです
 
 ## Redis のデータ構造
