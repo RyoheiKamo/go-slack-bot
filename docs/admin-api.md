@@ -162,7 +162,7 @@ MySQL に永続化済みの会話だけが対象です。Redis にしかない�
 
 ### `DELETE /failed-jobs/{uuid}`
 
-ジョブを再実行せずに削除します。`204`。
+ジョブを再実行せずに削除します。`204`。ただし `PersistChatHistoryJob` は、会話が Redis に残っている間は定期ジョブ（5 分ごと）がまた投入します（[operations.md](operations.md#会話履歴の永続化ジョブは自動で投入し直される)）。
 
 失敗ジョブの 3 つの API はいずれも、存在しない UUID（すでに再実行・削除されたものを含む）に `404`（`{"message":"指定された失敗ジョブは存在しません。"}`）を返します。再実行と削除はアプリのログに記録されます（`Failed job retried from admin` / `Failed job deleted from admin`）。
 

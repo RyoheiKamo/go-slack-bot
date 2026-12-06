@@ -57,13 +57,26 @@ type persistPayload struct {
 	ThreadTs string `json:"thread_ts"`
 }
 
-// Dispatcher はジョブをキューに投入する。
-type Dispatcher struct {
-	client *asynq.Client
+// PersistRecoverAfter は、失敗した（archived の）永続化ジョブを投入し直すまでの最短の待ち時間。
+// 失敗した直後に何度も実行しないようにする。
+const PersistRecoverAfter = 5 * time.Minute
+
+// TaskInspector はキューに残っているタスクを調べる（*asynq.Inspector が満たす）。
+type TaskInspector interface {
+	GetTaskInfo(queue, id string) (*asynq.TaskInfo, error)
+	DeleteTask(queue, id string) error
 }
 
-func NewDispatcher(client *asynq.Client) *Dispatcher {
-	return &Dispatcher{client: client}
+// Dispatcher はジョブをキューに投入する。
+type Dispatcher struct {
+	client    *asynq.Client
+	inspector TaskInspector
+	now       func() time.Time
+}
+
+// NewDispatcher は Dispatcher を作る。inspector が nil なら、失敗した永続化ジョブの投入し直しはしない。
+func NewDispatcher(client *asynq.Client, inspector TaskInspector) *Dispatcher {
+	return &Dispatcher{client: client, inspector: inspector, now: time.Now}
 }
 
 // DispatchProcessSlackMessage は返信処理のジョブを投入する。
@@ -86,19 +99,41 @@ func (d *Dispatcher) DispatchProcessSlackMessage(ctx context.Context, msg servic
 
 // DispatchPersistChatHistory は永続化ジョブを投入する。
 // 同じ会話のジョブがキューに残っている間は投入しない（タスク ID で重複を防ぐ）。
+//
+// ただし残っているのが再試行し尽くして失敗したジョブ（archived）なら、それを消して投入し直す。
+// そのままにすると、archived が消えるまで（最大 90 日）その会話を保存できず、
+// その間に Redis の会話履歴（最終更新から 24 時間で消える）が失われてしまうため。
+// 定期ジョブ（5 分ごと）から呼ばれるので、原因が解消すれば自動で保存される。
 func (d *Dispatcher) DispatchPersistChatHistory(ctx context.Context, channel, threadTs string) error {
 	payload, err := json.Marshal(persistPayload{Channel: channel, ThreadTs: threadTs})
 	if err != nil {
 		return err
 	}
 
-	opts := append(defaultOptions(), asynq.TaskID(PersistTaskID(channel, threadTs)))
+	taskID := PersistTaskID(channel, threadTs)
+	task := asynq.NewTask(TypePersistChatHistory, payload)
+	opts := append(defaultOptions(), asynq.TaskID(taskID))
 
-	_, err = d.client.EnqueueContext(ctx, asynq.NewTask(TypePersistChatHistory, payload), opts...)
+	_, err = d.client.EnqueueContext(ctx, task, opts...)
 	if errors.Is(err, asynq.ErrTaskIDConflict) {
-		slog.Debug("PersistChatHistoryJob already queued", "channel", channel, "thread_ts", threadTs)
+		var recovered bool
 
-		return nil
+		recovered, err = d.recoverArchivedPersistTask(taskID, channel, threadTs)
+		if err != nil {
+			return err
+		}
+
+		if !recovered {
+			slog.Debug("PersistChatHistoryJob already queued", "channel", channel, "thread_ts", threadTs)
+
+			return nil
+		}
+
+		_, err = d.client.EnqueueContext(ctx, task, opts...)
+		if errors.Is(err, asynq.ErrTaskIDConflict) {
+			// 消した直後に別の呼び出しが投入した
+			return nil
+		}
 	}
 
 	if err != nil {
@@ -106,6 +141,43 @@ func (d *Dispatcher) DispatchPersistChatHistory(ctx context.Context, channel, th
 	}
 
 	return nil
+}
+
+// recoverArchivedPersistTask は、失敗して残っている永続化ジョブを消す。消したら true を返す。
+// まだキューで待っている・実行中・失敗してから PersistRecoverAfter 経っていない場合は何もしない。
+func (d *Dispatcher) recoverArchivedPersistTask(taskID, channel, threadTs string) (bool, error) {
+	if d.inspector == nil {
+		return false, nil
+	}
+
+	info, err := d.inspector.GetTaskInfo(QueueDefault, taskID)
+	if errors.Is(err, asynq.ErrTaskNotFound) || errors.Is(err, asynq.ErrQueueNotFound) {
+		// 調べる間にジョブが終わった。投入し直してよい
+		return true, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("inspect %s: %w", TypePersistChatHistory, err)
+	}
+
+	if info.State != asynq.TaskStateArchived || d.now().Sub(info.LastFailedAt) < PersistRecoverAfter {
+		return false, nil
+	}
+
+	err = d.inspector.DeleteTask(QueueDefault, taskID)
+	if err != nil && !errors.Is(err, asynq.ErrTaskNotFound) {
+		return false, fmt.Errorf("delete archived %s: %w", TypePersistChatHistory, err)
+	}
+
+	slog.Warn("PersistChatHistoryJob re-dispatched after failure",
+		"task_id", taskID,
+		"channel", channel,
+		"thread_ts", threadTs,
+		"last_error", info.LastErr,
+		"last_failed_at", info.LastFailedAt,
+	)
+
+	return true, nil
 }
 
 // persistTaskNamespace は永続化ジョブのタスク ID（UUIDv5）を作るための名前空間。

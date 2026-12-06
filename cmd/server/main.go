@@ -85,7 +85,7 @@ func run() error {
 
 	eventService := service.NewSlackEventService(
 		service.NewSlackEventDeduplicationService(redisClient),
-		job.NewDispatcher(queueClient),
+		job.NewDispatcher(queueClient, inspector),
 	)
 
 	srv := &http.Server{

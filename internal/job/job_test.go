@@ -37,7 +37,7 @@ func newTestInspector(t *testing.T) (*Dispatcher, *asynq.Inspector) {
 		_ = inspector.Close()
 	})
 
-	return NewDispatcher(client), inspector
+	return NewDispatcher(client, inspector), inspector
 }
 
 func TestDispatcher_ProcessSlackMessage(t *testing.T) {
@@ -102,5 +102,103 @@ func TestPersistTaskID(t *testing.T) {
 
 	if PersistTaskID("C1", "1.1") != id || PersistTaskID("C1", "2.2") == id {
 		t.Error("task id must be deterministic per conversation")
+	}
+}
+
+// lastFailedAtInspector は GetTaskInfo の LastFailedAt を差し替える（失敗した時刻を決めるため）。
+type lastFailedAtInspector struct {
+	*asynq.Inspector
+	lastFailedAt time.Time
+}
+
+func (i lastFailedAtInspector) GetTaskInfo(queue, id string) (*asynq.TaskInfo, error) {
+	info, err := i.Inspector.GetTaskInfo(queue, id)
+	if err == nil {
+		info.LastFailedAt = i.lastFailedAt
+	}
+
+	return info, err
+}
+
+// archivePersistTask は永続化ジョブを投入して、失敗した状態（archived）にする。
+func archivePersistTask(t *testing.T, d *Dispatcher, inspector *asynq.Inspector, channel, threadTs string) string {
+	t.Helper()
+
+	if err := d.DispatchPersistChatHistory(context.Background(), channel, threadTs); err != nil {
+		t.Fatal(err)
+	}
+
+	id := PersistTaskID(channel, threadTs)
+	if err := inspector.ArchiveTask(QueueDefault, id); err != nil {
+		t.Fatal(err)
+	}
+
+	return id
+}
+
+func taskState(t *testing.T, inspector *asynq.Inspector, id string) asynq.TaskState {
+	t.Helper()
+
+	info, err := inspector.GetTaskInfo(QueueDefault, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return info.State
+}
+
+func TestDispatcher_PersistRecoversArchivedTask(t *testing.T) {
+	d, inspector := newTestInspector(t)
+	id := archivePersistTask(t, d, inspector, "C1", "1.1")
+
+	d.inspector = lastFailedAtInspector{Inspector: inspector, lastFailedAt: time.Now().Add(-PersistRecoverAfter - time.Second)}
+
+	if err := d.DispatchPersistChatHistory(context.Background(), "C1", "1.1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := taskState(t, inspector, id); got != asynq.TaskStatePending {
+		t.Fatalf("state = %v, want pending", got)
+	}
+
+	// 投入し直したジョブは再試行の回数がリセットされている
+	info, err := inspector.GetTaskInfo(QueueDefault, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if info.Retried != 0 || info.MaxRetry != MaxRetry {
+		t.Errorf("retried = %d max_retry = %d", info.Retried, info.MaxRetry)
+	}
+}
+
+func TestDispatcher_PersistWaitsBeforeRecovering(t *testing.T) {
+	d, inspector := newTestInspector(t)
+	id := archivePersistTask(t, d, inspector, "C1", "1.1")
+
+	// 失敗した直後は投入し直さない
+	d.inspector = lastFailedAtInspector{Inspector: inspector, lastFailedAt: time.Now().Add(-time.Minute)}
+
+	if err := d.DispatchPersistChatHistory(context.Background(), "C1", "1.1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := taskState(t, inspector, id); got != asynq.TaskStateArchived {
+		t.Fatalf("state = %v, want archived", got)
+	}
+}
+
+func TestDispatcher_PersistWithoutInspectorKeepsArchivedTask(t *testing.T) {
+	d, inspector := newTestInspector(t)
+	id := archivePersistTask(t, d, inspector, "C1", "1.1")
+
+	d.inspector = nil
+
+	if err := d.DispatchPersistChatHistory(context.Background(), "C1", "1.1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := taskState(t, inspector, id); got != asynq.TaskStateArchived {
+		t.Fatalf("state = %v, want archived", got)
 	}
 }
