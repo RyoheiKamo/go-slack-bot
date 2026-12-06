@@ -82,6 +82,8 @@ docker compose up -d --build
 docker compose exec app /usr/local/bin/admin create-user admin@example.com
 ```
 
+一覧・パスワード変更・削除のコマンドは [docs/operations.md](docs/operations.md#管理ユーザー) を参照してください。
+
 http://localhost:8081/admin/ を開いてログインします。管理画面は Docker イメージのビルド時に一緒にビルドされ、`app` が配信します。
 
 画面を開発するときは、Vite の開発サーバーを使うと変更がすぐ反映されます（前提：Node.js 24。http://localhost:5173/admin/ を開く）。

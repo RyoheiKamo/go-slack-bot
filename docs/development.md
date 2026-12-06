@@ -9,7 +9,7 @@
 │   ├── worker/          キューワーカー（worker コンテナ）
 │   ├── scheduler/       定期ジョブの投入（scheduler コンテナ）
 │   ├── migrate/         マイグレーションの適用（migrate コンテナ）
-│   ├── admin/           管理ユーザーの作成（admin create-user）
+│   ├── admin/           管理ユーザーの作成・一覧・パスワード変更・削除
 │   ├── listhistory/     Redis の会話履歴の一覧（開発・調査用）
 │   └── showhistory/     Redis の会話履歴の表示（開発・調査用）
 ├── internal/

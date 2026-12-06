@@ -12,7 +12,9 @@ package admin
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +30,17 @@ type Session struct {
 	ID        string `json:"-"`
 	CSRFToken string `json:"csrf_token"`
 	UserID    int64  `json:"user_id"`
+	// PasswordFingerprint はログインしたときのパスワードハッシュから作った値。
+	// パスワードが変わると一致しなくなり、そのセッションは使えなくなる。
+	PasswordFingerprint string `json:"password_fingerprint,omitempty"`
+}
+
+// passwordFingerprint はパスワードハッシュ（bcrypt）から、セッションに入れる値を作る。
+// ハッシュそのものを Redis に置かないように、さらに SHA-256 をとる。
+func passwordFingerprint(passwordHash string) string {
+	sum := sha256.Sum256([]byte("admin-session:" + passwordHash))
+
+	return hex.EncodeToString(sum[:])
 }
 
 // SessionStore はセッションを Redis に保存する。最後のアクセスから ttl で消える。
