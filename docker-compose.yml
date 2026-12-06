@@ -12,6 +12,10 @@ x-go: &go
     DB_HOST: mysql
     DB_PORT: "3306"
     REDIS_ADDR: redis:6379
+    # mysql サービスと同じ既定値を使う（.env で空のときに接続情報が食い違わないようにする）
+    DB_DATABASE: ${DB_DATABASE:-go_slack_bot}
+    DB_USERNAME: ${DB_USERNAME:-app}
+    DB_PASSWORD: ${DB_PASSWORD:-password}
 
 # migrate が成功してから起動するサービスの依存関係
 x-go-depends: &go-depends
