@@ -105,6 +105,7 @@ CI と同じチェックをローカルで実行できます。
 | フォーマットの確認 | `gofmt -l .`（何も出なければ OK） |
 | フォーマットの自動修正 | `gofmt -w .` |
 | 静的解析 | `go vet ./...` |
+| 静的解析（staticcheck） | `go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...` |
 | 依存関係の整理 | `go mod tidy` |
 | テスト（データ競合の検出付き） | `go test -race ./...` |
 
@@ -114,7 +115,7 @@ CI と同じチェックをローカルで実行できます。
 
 | ジョブ | 内容 |
 |---|---|
-| `quality` | `go mod tidy` の差分確認、gofmt、`go vet` |
+| `quality` | `go mod tidy` の差分確認、gofmt、`go vet`、staticcheck |
 | `test` | MySQL を立てて `go test -race ./...`（結合テストを含む） |
 | `admin` | 管理画面の oxlint（警告もエラー扱い）、Vitest、型チェックとビルド |
 | `docker` | Docker イメージのビルド（管理画面が同梱されていることも確認） |
