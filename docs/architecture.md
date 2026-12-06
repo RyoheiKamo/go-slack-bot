@@ -87,7 +87,8 @@ sequenceDiagram
 | `chat_history:dispatch_inactive` | scheduler（5 分ごと） | 非アクティブな会話を探して `chat_history:persist` を投入 |
 
 - 最大 3 回実行し（`MaxRetry` 2）、再試行までの間隔は 5 / 15 / 30 秒、1 回の制限時間は 60 秒です（`dispatch_inactive` は再試行なし。次の 5 分後に再実行されるため）
-- 再試行し尽くしたジョブは asynq の **archived** に移ります（Laravel の `failed_jobs` に相当）。操作は [operations.md](operations.md#失敗ジョブ) を参照してください
+- 再試行し尽くしたジョブは asynq の **archived** に移ります（Laravel の `failed_jobs` に相当）。管理画面から確認・再実行・削除できます（[operations.md](operations.md#失敗ジョブ)）
+- `chat_history:persist` のタスク ID は会話（チャンネルとスレッド）ごとに決まる UUIDv5 です。同じ会話のジョブが二重に投入されるのを防ぎ、管理画面で UUID として扱えます
 - 想定内の失敗（OpenAI のエラーなど `UserFacingError`）と Slack への返信の失敗は、ログに残してジョブ自体は成功扱いにします。再試行されるのは、MySQL や Redis の障害など想定外のエラーだけです
 
 ## Redis のデータ構造
@@ -98,6 +99,8 @@ sequenceDiagram
 | `slack:chat:updated` | Sorted Set | 会話ごとの最終更新時刻（score は UNIX 時刻）。永続化対象の検索に使う | なし |
 | `slack:event:{event_id}` | String | 処理済みイベントの印（重複排除） | 10 分 |
 | `slack:lock:{channel}:{thread_ts}` | String | スレッドのロック（返信処理中だけ存在） | 90 秒 |
+| `admin:session:{ID}` | String | 管理画面のセッション（CSRF トークンとログイン中のユーザー ID の JSON） | 最後のアクセスから 120 分 |
+| `admin:login-attempts:{email}\|{IP}` | String | ログインの試行回数 | 最初の試行から 1 分 |
 | `asynq:*` | いろいろ | asynq のキュー・スケジューラの状態 | — |
 
 会話履歴は 1 スレッドあたり最新 20 件まで保持します（`internal/service/chat_history_service.go` の定数）。
@@ -155,9 +158,16 @@ erDiagram
         int total_tokens
         timestamp requested_at
     }
+    users {
+        bigint id PK
+        string name
+        string email "一意"
+        string password "bcrypt"
+    }
 ```
 
 - テーブル定義は Laravel 版と同じです。各テーブルに `created_at` / `updated_at` があります
+- `users` は管理画面のログインユーザーです（全員が管理者扱い。`admin create-user` で作る）
 - `slack_channels` と `conversations.channel` は同じチャンネル ID を持ちますが、外部キーではつないでいません
 - `display_name` / `real_name` / `name` は今のところ保存していません（列だけ用意しています）
 - 時刻はすべて UTC で保存します
@@ -182,3 +192,7 @@ erDiagram
 | `MySQLConversationStore` | `internal/service` | 会話とメッセージをトランザクションで保存 |
 | `*Repository` | `internal/repository` | MySQL のテーブルごとの読み書き |
 | `Dispatcher` / `Handlers` | `internal/job` | ジョブの投入と、ワーカーでの処理 |
+| `admin.Handler` | `internal/admin` | 管理 API（認証、一覧・詳細、失敗ジョブの操作）。仕様は [admin-api.md](admin-api.md) |
+| `SessionStore` / `LoginLimiter` | `internal/admin` | 管理画面のセッションとログイン試行回数の制限（Redis） |
+| `AsynqFailedJobStore` | `internal/admin` | asynq の archived タスクを失敗ジョブとして扱う |
+| `AdminQueryRepository` / `UserRepository` | `internal/repository` | 管理画面の一覧・詳細の読み込み / ログインユーザー |

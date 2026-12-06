@@ -9,19 +9,19 @@ Slack でメンションされると、スレッドの会話履歴をふまえ�
 - **会話履歴の保存**：直近の履歴は Redis に保持し、30 分やり取りがない会話は MySQL へ永続化
 - **OpenAI 使用量の記録**：リクエストごとのトークン数を `openai_usage_logs` に保存
 - **Slack ユーザー / チャンネルの記録**：初回利用日時と最終利用日時を保存
-
-管理画面（Laravel 版の `admin/`）はまだありません。
+- **管理画面**：会話履歴・Slack ユーザー・Slack チャンネルの閲覧、失敗ジョブの確認・再実行・削除（React の画面は Laravel 版と共通、管理 API は Go で実装）
 
 ## 技術スタック
 
 | 領域 | 使用技術 |
 |---|---|
 | バックエンド | Go 1.27（標準の `net/http`・`log/slog`） |
+| 管理画面 | React 19 + TypeScript + Vite（`admin/`。Laravel 版の画面をもとにしている） |
 | ジョブキュー | [asynq](https://github.com/hibiken/asynq)（Redis ベース。再試行・失敗ジョブの保持・定期実行） |
 | データストア | MySQL 8.4（永続データ）/ Redis 7（キュー・会話履歴・重複排除） |
 | 外部 API | Slack Events API・Web API（`chat.postMessage`）/ OpenAI Responses API |
 | 実行環境 | Docker Compose（migrate / app / worker / scheduler / mysql / redis） |
-| CI | GitHub Actions（gofmt / go vet / go test / Docker ビルド） |
+| CI | GitHub Actions（gofmt / go vet / go test / 管理画面の lint・テスト・ビルド / Docker ビルド） |
 
 ## 全体像
 
@@ -35,6 +35,8 @@ flowchart LR
     Worker <-- "会話履歴" --> Redis
     Scheduler["scheduler<br/>5 分ごと"] -- "定期ジョブ投入" --> Redis
     Worker -- "永続化" --> MySQL[(MySQL)]
+    Admin["管理画面<br/>React"] -- "/api/admin/*" --> App
+    App -- "一覧・詳細" --> MySQL
 ```
 
 処理の詳細は [docs/architecture.md](docs/architecture.md) を参照してください。
@@ -72,12 +74,28 @@ docker compose up -d --build
 
 `http://localhost:8081/api/slack/events` をトンネルで公開し、Slack アプリの Request URL に設定します（[docs/slack-app-setup.md](docs/slack-app-setup.md)）。
 
+### 4. 管理画面を使う
+
+管理ユーザーを作ります（パスワードを 2 回入力します）。
+
+```bash
+docker compose exec app /usr/local/bin/admin create-user admin@example.com
+```
+
+管理画面の開発サーバーを起動し、http://localhost:5173/admin を開きます（前提：Node.js 24）。
+
+```bash
+cd admin && npm install && npm run dev
+```
+
+詳しくは [admin/README.md](admin/README.md)、API の仕様は [docs/admin-api.md](docs/admin-api.md) を参照してください。
+
 ## コンテナ構成
 
 | サービス | 役割 | コマンド |
 |---|---|---|
 | `migrate` | マイグレーションを適用して終了する | `migrate` |
-| `app` | HTTP サーバー（Slack のイベントを受け付けてジョブを投入する） | `server` |
+| `app` | HTTP サーバー（Slack のイベントを受け付けてジョブを投入する。管理 API も提供する） | `server` |
 | `worker` | キューワーカー（Slack メッセージ処理・会話履歴の永続化） | `worker` |
 | `scheduler` | 定期処理（5 分ごとに非アクティブな会話の永続化ジョブを投入） | `scheduler` |
 | `mysql` / `redis` | データベース / キュー・会話履歴 | — |
@@ -94,6 +112,8 @@ docker compose up -d --build
 | ドキュメント | 内容 |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | 処理の流れ、Redis のデータ構造、DB テーブル、主要な型 |
+| [docs/admin-api.md](docs/admin-api.md) | 管理 API の仕様（認証、エンドポイント、Laravel 版との違い） |
+| [admin/README.md](admin/README.md) | 管理画面（React）の起動とディレクトリ構成 |
 | [docs/slack-app-setup.md](docs/slack-app-setup.md) | Slack アプリの作成とローカル環境への接続 |
 | [docs/operations.md](docs/operations.md) | 運用手順（ログ、キュー、失敗ジョブ、スケジューラ、トラブルシューティング） |
 | [docs/development.md](docs/development.md) | 開発の進め方（ディレクトリ構成、テスト、品質チェック、CI） |

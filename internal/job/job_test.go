@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 
 	"github.com/RyoheiKamo/go-slack-bot/internal/service"
@@ -88,5 +89,18 @@ func TestDispatcher_PersistChatHistoryIsDeduplicated(t *testing.T) {
 
 	if len(tasks) != 2 {
 		t.Fatalf("pending tasks = %d, want 2", len(tasks))
+	}
+}
+
+func TestPersistTaskID(t *testing.T) {
+	id := PersistTaskID("C1", "1.1")
+
+	parsed, err := uuid.Parse(id)
+	if err != nil || parsed.Version() != 5 {
+		t.Fatalf("id = %q is not a UUIDv5 (%v)", id, err)
+	}
+
+	if PersistTaskID("C1", "1.1") != id || PersistTaskID("C1", "2.2") == id {
+		t.Error("task id must be deterministic per conversation")
 	}
 }
