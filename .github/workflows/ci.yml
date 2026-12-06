@@ -49,6 +49,10 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # バージョンを固定し、更新は明示的に行う（新しい検査が増えて突然 CI が落ちないように）
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+
   test:
     name: Tests
     runs-on: ubuntu-latest

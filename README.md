@@ -21,7 +21,7 @@ Slack でメンションされると、スレッドの会話履歴をふまえ�
 | データストア | MySQL 8.4（永続データ）/ Redis 7（キュー・会話履歴・重複排除） |
 | 外部 API | Slack Events API・Web API（`chat.postMessage`）/ OpenAI Responses API |
 | 実行環境 | Docker Compose（migrate / app / worker / scheduler / mysql / redis） |
-| CI | GitHub Actions（gofmt / go vet / go test / 管理画面の lint・テスト・ビルド / Docker ビルド） |
+| CI | GitHub Actions（gofmt / go vet / staticcheck / go test / 管理画面の lint・テスト・ビルド / Docker ビルド） |
 
 ## 全体像
 
